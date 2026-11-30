@@ -10,7 +10,9 @@ Stage 02 adds the first end-to-end chat: the UI posts the latest user message to
 `POST /api/chat`, the API forwards it to the model server and returns the full
 assistant reply in one piece. Stage 03 adds the same flow as a stream:
 `POST /api/chat/stream` relays the model server's SSE output to the browser and
-lets the user stop generation.
+lets the user stop generation. Stage 04 makes the conversation stateful on the
+client: the UI keeps the history and sends it with every request, while the
+server stays stateless.
 
 ## Structure
 
@@ -22,16 +24,19 @@ app/
   main.py          create_app(), logging, exception handler, routers, static mount
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
   routers/
-    chat.py        POST /api/chat and /api/chat/stream, SSE encoding
+    chat.py        POST /api/chat and /api/chat/stream, SSE encoding, limits
+    config.py      GET /api/config (public limits only)
   services/
     llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
 web/
-  index.html       chat page: message list, textarea, send/stop button
+  index.html       chat page: history list, textarea, send/stop, new chat
   css/style.css    responsive chat layout
-  js/app.js        streaming fetch reader, incremental rendering, Stop button
+  js/conversation.js  in-memory history and context trimming
+  js/app.js        streaming renderer, details sidebar, metrics, Stop button
 tests/
   test_health.py   /health and static routes
   test_config.py   settings defaults, env overrides, secret handling
+  test_config_api.py  GET /api/config and secret-free payload
   test_chat.py     chat endpoint against a mocked model server
   test_stream.py   streaming endpoint, SSE parsing and error events
 docs/              requirements, architecture, roadmap, stages
@@ -52,6 +57,9 @@ with an `lru_cache`d `get_settings()` accessor. Rules:
 - An empty `DEFAULT_MODEL` is normalised to `None`; an empty `MODELS_API_KEY`
   stays an empty secret.
 - `LOG_LEVEL` accepts `debug|info|warning|error|critical` case-insensitively.
+- Request limits: `MAX_MESSAGES` (default 50) and `MAX_MESSAGE_CHARS`
+  (default 8000), both >= 1, are enforced on every chat request and exposed to
+  the UI by `GET /api/config`.
 
 Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
 
@@ -71,17 +79,25 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
 - `POST /api/chat/stream` (FR-2, NFR-4): same body and validation as
   `/api/chat`, then:
   1. `LLMClient.open_chat_stream()` connects to the model server with
-     `stream: true` and checks the upstream status **before** the response
-     starts, so connection/HTTP failures are still JSON errors.
+     `stream: true` and `stream_options: {"include_usage": true}` and checks the
+     upstream status **before** the response starts, so connection/HTTP failures
+     are still JSON errors. If the server rejects `stream_options` with 400, the
+     request is retried once without it.
   2. The router returns a `StreamingResponse` (`text/event-stream`) with
      `Cache-Control: no-cache` and `X-Accel-Buffering: no`.
   3. Upstream `data:` lines are parsed incrementally; keep-alive comments,
      blank lines and empty deltas are ignored, and `data: [DONE]` ends the
      stream.
-  4. Each text delta is forwarded as an SSE event (see below).
+  4. Each text delta is forwarded as an SSE event; usage reported by the server
+     is forwarded as a `usage` event before `done` (see below).
   5. When the browser disconnects, the response generator is closed and
      `ChatStream.aclose()` closes the upstream response and HTTP client, so the
      model server stops generating.
+- `GET /api/config` → `{"max_messages": ..., "max_message_chars": ...}`. Only
+  these public limits are returned; never URLs or credentials.
+- Limits: `validated_chat_request` runs after the Pydantic body validation and
+  raises `422` with a readable `detail` when there are too many messages or one
+  is too long. Both `/api/chat` and `/api/chat/stream` use it.
 - `/` → `web/` mounted with `StaticFiles(html=True)`, so `/` serves
   `web/index.html` and `/css/...`, `/js/...` are served as-is.
 
@@ -115,28 +131,44 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Event | Meaning |
 | --- | --- |
 | `{"type": "delta", "content": "text"}` | A text chunk to append |
+| `{"type": "usage", "prompt_tokens": 12, "completion_tokens": 34}` | Token usage reported by the server, when available |
 | `{"type": "done"}` | The model finished normally |
 | `{"type": "error", "detail": "message"}` | Failure after the stream started |
 
 ## Frontend behaviour
 
-- Message list, textarea and send button; Enter sends, Shift+Enter inserts a
-  newline.
-- The user message is shown immediately, followed by a "Thinking..." bubble
-  until the first delta arrives.
+- `Conversation` (`web/js/conversation.js`) holds the current chat in memory as
+  `{role, content}` entries; the server is stateless and a reload starts a new
+  chat.
+- On send, the user message is appended to the history and the **whole history**
+  is sent as `messages`; the assistant reply is appended when the stream ends.
+- Context trimming: only the most recent `max_messages` messages are sent, and
+  the slice never starts with an assistant message. A notice is shown when older
+  messages are left out.
+- **Stop** keeps the partial assistant reply in the history, so the context
+  matches what is on screen.
+- Failure before any text: the user message is removed from the history (it
+  stays on screen with the error) so it is never sent again; error bubbles are
+  never part of the history. A mid-stream failure keeps the partial reply.
+- **New chat** aborts the in-flight request, clears the history and the message
+  list and focuses the input. An empty chat shows a short hint.
 - Replies are read with `fetch` + `response.body.getReader()` (not
-  `EventSource`, which only supports GET). SSE events are parsed incrementally
-  so events split across chunks still work, and deltas are appended to the
-  assistant bubble.
+  `EventSource`, which only supports GET); SSE events are parsed incrementally
+  so events split across chunks still work.
 - While streaming, the send button becomes **Stop**; it aborts the request with
-  `AbortController` and keeps the partial reply on screen.
+  `AbortController`.
 - The list auto-scrolls while streaming unless the user has scrolled up.
-- API errors (JSON before the stream, `error` events during it) are shown as a
-  distinct error bubble and the UI stays usable.
+- API errors are shown as a distinct error bubble and the UI stays usable.
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
-- Stage 03 still sends only the latest user message; conversation history is
-  stage 04.
+- The **details** sidebar can be hidden with its header button and resized by
+  dragging its edge (or with the arrow keys when the separator is focused). Its
+  **Context** tab shows the context that will be sent next plus cumulative
+  input/output token counters; the **Queries** tab lists the JSON body of every
+  chat request sent since the chat started. Both reset on **New chat**.
+- Each assistant reply shows `In`/`Out` tokens and its response time. Counts
+  come from the `usage` event when the server reports them; otherwise they are
+  estimated from text length and prefixed with `~`.
 
 ## Running the service
 
@@ -184,7 +216,22 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | SSE encoding in the router | Keeps the browser-facing format next to the endpoint that emits it. |
 | Manual SSE parsing in JS | `EventSource` cannot POST; the reader also handles events split across chunks. |
 
+## Stage 04 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| History lives in the browser (`Conversation`) | The server stays stateless; a reload starts a new chat. |
+| The whole history is sent on every request | Matches the OpenAI chat format (FR-3). |
+| Trim from the end, then drop leading assistant messages | Keeps the newest context and never sends an orphan assistant turn. |
+| Limits exposed through `GET /api/config` | UI and server share one source of truth without exposing secrets. |
+| Limits enforced in `validated_chat_request` | Keeps handlers thin and applies to both chat endpoints. |
+| Failed pre-text user message removed from history | It is never resent; the screen still shows it next to the error. |
+| Stop keeps the partial reply | The context matches what the user sees. |
+| `stream_options.include_usage` requested, with one retry on 400 | Exact token counts where supported; older/limited servers keep working. |
+| Estimated counts marked with `~` | The UI never presents a heuristic as exact usage. |
+| Sidebar state kept in memory | No new storage or dependencies; it resets with the page like the chat. |
+
 ## Planned changes
 
-- Stage 04: the UI keeps and sends the conversation history.
 - Stage 05: `GET /api/models` proxy and `DEFAULT_MODEL` wired into a UI selector.
+- Stage 06: Markdown/code rendering, responsive polish and error states.

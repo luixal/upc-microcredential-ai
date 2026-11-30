@@ -3,6 +3,7 @@
 import json
 import logging
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
 
 import httpx
 
@@ -24,6 +25,14 @@ class ModelServerError(Exception):
         self.detail = detail
 
 
+@dataclass(frozen=True)
+class Usage:
+    """Token usage reported by the model server for one request."""
+
+    prompt_tokens: int
+    completion_tokens: int
+
+
 def _upstream_error(status_code: int) -> ModelServerError:
     """Map a non-2xx upstream status to a client-facing error."""
     if status_code in (401, 403):
@@ -43,18 +52,45 @@ def sse_payload(line: str) -> str | None:
     return stripped.removeprefix("data:").strip() or None
 
 
-def delta_from_payload(payload: str) -> str | None:
-    """Extract the text delta from an upstream chunk payload.
+def delta_from_data(data: object) -> str | None:
+    """Extract the text delta from a decoded upstream chunk.
 
-    Returns None when the chunk carries no text (role-only or usage chunks).
-    Raises ValueError when the payload is not valid JSON.
+    Returns None when the chunk carries no text (role-only, usage-only or
+    malformed chunks).
     """
-    data = json.loads(payload)
     try:
-        content = data["choices"][0]["delta"].get("content")
+        content = data["choices"][0]["delta"].get("content")  # type: ignore[index]
     except (AttributeError, KeyError, IndexError, TypeError):
         return None
     return content if isinstance(content, str) and content else None
+
+
+def usage_from_data(data: object) -> Usage | None:
+    """Extract token usage from a decoded upstream chunk, when present."""
+    if not isinstance(data, dict):
+        return None
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    prompt_tokens = usage.get("prompt_tokens")
+    completion_tokens = usage.get("completion_tokens")
+    if not isinstance(prompt_tokens, int) or not isinstance(completion_tokens, int):
+        return None
+    if prompt_tokens < 0 or completion_tokens < 0:
+        return None
+    return Usage(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+    )
+
+
+def delta_from_payload(payload: str) -> str | None:
+    """Extract the text delta from an upstream chunk payload.
+
+    Returns None when the chunk carries no text. Raises ValueError when the
+    payload is not valid JSON.
+    """
+    return delta_from_data(json.loads(payload))
 
 
 class ChatStream:
@@ -62,6 +98,7 @@ class ChatStream:
 
     The HTTP client and response stay open until ``aclose()`` is called, so the
     router can close the upstream request when the browser disconnects.
+    ``usage`` is filled in when the server reports token counts.
     """
 
     def __init__(
@@ -70,6 +107,7 @@ class ChatStream:
         self._http_client = http_client
         self._response = response
         self._closed = False
+        self.usage: Usage | None = None
 
     async def deltas(self) -> AsyncIterator[str]:
         """Yield text deltas as the model server produces them."""
@@ -81,9 +119,13 @@ class ChatStream:
                 if payload == DONE_MARKER:
                     return
                 try:
-                    delta = delta_from_payload(payload)
+                    data = json.loads(payload)
                 except ValueError as exc:
                     raise ModelServerError(502, UNEXPECTED_RESPONSE) from exc
+                usage = usage_from_data(data)
+                if usage is not None:
+                    self.usage = usage
+                delta = delta_from_data(data)
                 if delta:
                     yield delta
         except httpx.TimeoutException as exc:
@@ -134,13 +176,21 @@ class LLMClient:
         return headers
 
     def _payload(
-        self, model: str, messages: Sequence[ChatMessage], *, stream: bool
+        self,
+        model: str,
+        messages: Sequence[ChatMessage],
+        *,
+        stream: bool,
+        include_usage: bool = True,
     ) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "model": model,
             "messages": [message.model_dump() for message in messages],
             "stream": stream,
         }
+        if stream and include_usage:
+            payload["stream_options"] = {"include_usage": True}
+        return payload
 
     def _new_http_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
@@ -191,16 +241,50 @@ class LLMClient:
 
         The connection is established and the upstream status checked before
         returning, so failures can still be reported as regular JSON errors.
+        Token usage is requested with ``stream_options``; if the server rejects
+        that parameter (HTTP 400) the request is retried once without it and the
+        UI falls back to estimated counts.
 
         Raises:
             ModelServerError: if the server is unreachable, times out or rejects
                 the request.
         """
+        stream, status_code = await self._open_stream(
+            model, messages, include_usage=True
+        )
+        if stream is not None:
+            return stream
+
+        if status_code == 400:
+            logger.info(
+                "Model server rejected stream_options; retrying without usage data"
+            )
+            stream, status_code = await self._open_stream(
+                model, messages, include_usage=False
+            )
+            if stream is not None:
+                return stream
+
+        raise _upstream_error(status_code or 502)
+
+    async def _open_stream(
+        self,
+        model: str,
+        messages: Sequence[ChatMessage],
+        *,
+        include_usage: bool,
+    ) -> tuple[ChatStream | None, int | None]:
+        """Open an upstream stream, returning ``(stream, None)`` or ``(None, status)``."""
         http_client = self._new_http_client()
         request = http_client.build_request(
             "POST",
             self._chat_completions_url,
-            json=self._payload(model, messages, stream=True),
+            json=self._payload(
+                model,
+                messages,
+                stream=True,
+                include_usage=include_usage,
+            ),
             headers=self._headers(),
         )
         try:
@@ -219,6 +303,6 @@ class LLMClient:
             status_code = response.status_code
             await response.aclose()
             await http_client.aclose()
-            raise _upstream_error(status_code)
+            return None, status_code
 
-        return ChatStream(http_client, response)
+        return ChatStream(http_client, response), response.status_code

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__
 from app.config import Settings, get_settings
 from app.routers import chat
+from app.routers.config import router as config_router
 from app.services.llm_client import ModelServerError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(chat.router)
+    app.include_router(config_router)
 
     # Mounted last so it cannot shadow API routes.
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

@@ -9,7 +9,13 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.routers.chat import get_llm_client
-from app.services.llm_client import LLMClient, delta_from_payload, sse_payload
+from app.services.llm_client import (
+    LLMClient,
+    Usage,
+    delta_from_payload,
+    sse_payload,
+    usage_from_data,
+)
 
 BASE_URL = "http://models.test/v1"
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -97,6 +103,7 @@ def test_stream_uses_default_model_and_requests_streaming() -> None:
     body = json.loads(captured[0].content)
     assert body["model"] == "default-model"
     assert body["stream"] is True
+    assert body["stream_options"] == {"include_usage": True}
 
 
 @pytest.mark.parametrize(
@@ -230,3 +237,101 @@ def test_delta_from_payload() -> None:
     assert delta_from_payload('{"choices":[]}') is None
     with pytest.raises(ValueError):
         delta_from_payload("not json")
+
+
+def test_stream_forwards_the_full_history_in_order() -> None:
+    captured: list[httpx.Request] = []
+    client = build_client(
+        stream_handler([b"data: [DONE]\n\n"], captured),
+        default_model="test-model",
+    )
+    messages = [
+        {"role": "user", "content": "My name is Ana."},
+        {"role": "assistant", "content": "Nice to meet you, Ana."},
+        {"role": "user", "content": "What is my name?"},
+    ]
+
+    response = client.post("/api/chat/stream", json={"messages": messages})
+
+    assert response.status_code == 200
+    assert json.loads(captured[0].content)["messages"] == messages
+
+
+def test_stream_too_many_messages_returns_422() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("the model server must not be called")
+
+    client = build_client(handler, default_model="test-model", max_messages=1)
+
+    response = client.post(
+        "/api/chat/stream",
+        json={"messages": [user_message("one"), user_message("two")]},
+    )
+
+    assert response.status_code == 422
+    assert "Too many messages" in response.json()["detail"]
+
+
+def test_stream_reports_usage_before_done() -> None:
+    chunks = [
+        sse_chunk("Hi"),
+        b'data: {"choices":[],"usage":{"prompt_tokens":7,'
+        b'"completion_tokens":2}}\n\n',
+        b"data: [DONE]\n\n",
+    ]
+    client = build_client(stream_handler(chunks), default_model="test-model")
+
+    response = client.post("/api/chat/stream", json={"messages": [user_message()]})
+
+    assert response.status_code == 200
+    assert parse_events(response.text) == [
+        {"type": "delta", "content": "Hi"},
+        {"type": "usage", "prompt_tokens": 7, "completion_tokens": 2},
+        {"type": "done"},
+    ]
+
+
+def test_stream_retries_without_stream_options_on_400() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if "stream_options" in json.loads(request.content):
+            return httpx.Response(400, json={"error": "unknown field"})
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=b"data: [DONE]\n\n",
+        )
+
+    client = build_client(handler, default_model="test-model")
+
+    response = client.post("/api/chat/stream", json={"messages": [user_message()]})
+
+    assert response.status_code == 200
+    assert len(captured) == 2
+    assert "stream_options" in json.loads(captured[0].content)
+    assert "stream_options" not in json.loads(captured[1].content)
+    assert parse_events(response.text) == [{"type": "done"}]
+
+
+def test_stream_400_on_both_attempts_returns_502() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": "bad request"})
+
+    client = build_client(handler, default_model="test-model")
+
+    response = client.post("/api/chat/stream", json={"messages": [user_message()]})
+
+    assert response.status_code == 502
+    assert "HTTP 400" in response.json()["detail"]
+
+
+def test_usage_from_data() -> None:
+    assert usage_from_data(
+        {"usage": {"prompt_tokens": 3, "completion_tokens": 4}}
+    ) == Usage(prompt_tokens=3, completion_tokens=4)
+    assert usage_from_data({"usage": {"prompt_tokens": "3"}}) is None
+    assert usage_from_data({"choices": []}) is None
+    assert usage_from_data({"usage": {"prompt_tokens": -1, "completion_tokens": 2}}) is None
+    assert usage_from_data("not a dict") is None

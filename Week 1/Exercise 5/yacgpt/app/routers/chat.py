@@ -34,7 +34,32 @@ def resolve_model(request: ChatRequest, settings: Settings) -> str:
     return model
 
 
-def encode_sse_event(payload: dict[str, str]) -> bytes:
+def validated_chat_request(
+    request: ChatRequest,
+    settings: Settings = Depends(get_settings),
+) -> ChatRequest:
+    """Apply the configurable size limits after schema validation."""
+    if len(request.messages) > settings.max_messages:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Too many messages: at most {settings.max_messages} "
+                "are allowed per request."
+            ),
+        )
+    for message in request.messages:
+        if len(message.content) > settings.max_message_chars:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Message too long: at most "
+                    f"{settings.max_message_chars} characters are allowed."
+                ),
+            )
+    return request
+
+
+def encode_sse_event(payload: dict[str, object]) -> bytes:
     """Encode one payload as a Server-Sent Event."""
     return f"data: {json.dumps(payload)}\n\n".encode()
 
@@ -44,6 +69,14 @@ async def stream_events(stream: ChatStream) -> AsyncIterator[bytes]:
     try:
         async for delta in stream:
             yield encode_sse_event({"type": "delta", "content": delta})
+        if stream.usage is not None:
+            yield encode_sse_event(
+                {
+                    "type": "usage",
+                    "prompt_tokens": stream.usage.prompt_tokens,
+                    "completion_tokens": stream.usage.completion_tokens,
+                }
+            )
         yield encode_sse_event({"type": "done"})
     except ModelServerError as exc:
         # The response has already started: report the failure as an event.
@@ -54,7 +87,7 @@ async def stream_events(stream: ChatStream) -> AsyncIterator[bytes]:
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
-    request: ChatRequest,
+    request: ChatRequest = Depends(validated_chat_request),
     settings: Settings = Depends(get_settings),
     client: LLMClient = Depends(get_llm_client),
 ) -> ChatResponse:
@@ -67,7 +100,7 @@ async def chat(
 
 @router.post("/chat/stream")
 async def chat_stream(
-    request: ChatRequest,
+    request: ChatRequest = Depends(validated_chat_request),
     settings: Settings = Depends(get_settings),
     client: LLMClient = Depends(get_llm_client),
 ) -> StreamingResponse:

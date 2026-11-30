@@ -194,3 +194,75 @@ def test_unexpected_upstream_body_returns_502() -> None:
 
     assert response.status_code == 502
     assert "unexpected response" in response.json()["detail"]
+
+
+def test_full_history_is_forwarded_in_order() -> None:
+    captured: list[httpx.Request] = []
+    client = build_client(completion_handler(captured=captured), default_model="m")
+    messages = [
+        {"role": "user", "content": "My name is Ana."},
+        {"role": "assistant", "content": "Nice to meet you, Ana."},
+        {"role": "user", "content": "What is my name?"},
+    ]
+
+    response = client.post("/api/chat", json={"messages": messages})
+
+    assert response.status_code == 200
+    assert json.loads(captured[0].content)["messages"] == messages
+
+
+def test_too_many_messages_returns_422() -> None:
+    captured: list[httpx.Request] = []
+    client = build_client(
+        completion_handler(captured=captured),
+        default_model="test-model",
+        max_messages=2,
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "messages": [
+                user_message("one"),
+                user_message("two"),
+                user_message("three"),
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+    assert "Too many messages" in response.json()["detail"]
+    assert captured == []
+
+
+def test_message_over_the_char_limit_returns_422() -> None:
+    captured: list[httpx.Request] = []
+    client = build_client(
+        completion_handler(captured=captured),
+        default_model="test-model",
+        max_message_chars=5,
+    )
+
+    response = client.post(
+        "/api/chat", json={"messages": [user_message("123456")]}
+    )
+
+    assert response.status_code == 422
+    assert "Message too long" in response.json()["detail"]
+    assert captured == []
+
+
+def test_limits_are_inclusive() -> None:
+    client = build_client(
+        completion_handler(),
+        default_model="test-model",
+        max_messages=2,
+        max_message_chars=5,
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={"messages": [user_message("12345"), user_message("abcde")]},
+    )
+
+    assert response.status_code == 200

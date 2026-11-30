@@ -10,21 +10,111 @@
     <div class="app">
       <header class="app__header">
         <h1>YACGPT</h1>
+        <div class="app__actions">
+          <button type="button" id="new-chat" class="app__button">New chat</button>
+          <button
+            type="button"
+            id="toggle-sidebar"
+            class="app__button"
+            aria-expanded="true"
+            aria-controls="sidebar"
+          >
+            Hide details
+          </button>
+        </div>
       </header>
-      <main class="chat">
-        <ul class="messages" id="messages" aria-live="polite"></ul>
-        <form class="composer" id="composer">
-          <textarea
-            id="message-input"
-            class="composer__input"
-            rows="1"
-            placeholder="Type a message and press Enter"
-            aria-label="Message"
-          ></textarea>
-          <button type="submit" id="send-button" class="composer__send">Send</button>
-        </form>
-      </main>
+      <div class="app__body">
+        <main class="chat">
+          <p class="empty-state" id="empty-state">
+            No messages yet. Type something to start.
+          </p>
+          <ul class="messages" id="messages" aria-live="polite"></ul>
+          <p class="context-notice" id="context-notice" role="status" hidden>
+            Older messages are no longer included in the context.
+          </p>
+          <form class="composer" id="composer">
+            <textarea
+              id="message-input"
+              class="composer__input"
+              rows="1"
+              placeholder="Type a message and press Enter"
+              aria-label="Message"
+            ></textarea>
+            <button type="submit" id="send-button" class="composer__send">Send</button>
+          </form>
+        </main>
+
+        <aside class="sidebar" id="sidebar" aria-label="Conversation details">
+          <div
+            class="sidebar__resizer"
+            id="sidebar-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize details panel"
+            tabindex="0"
+          ></div>
+          <div class="sidebar__tabs" role="tablist" aria-label="Conversation details">
+            <button
+              type="button"
+              class="sidebar__tab"
+              id="tab-context"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-context"
+              tabindex="0"
+            >
+              Context
+            </button>
+            <button
+              type="button"
+              class="sidebar__tab"
+              id="tab-queries"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-queries"
+              tabindex="-1"
+            >
+              Queries
+            </button>
+          </div>
+
+          <section
+            class="sidebar__panel"
+            id="panel-context"
+            role="tabpanel"
+            aria-labelledby="tab-context"
+          >
+            <div class="token-counters">
+              <div class="token-counters__item">
+                <span class="token-counters__label">Input tokens</span>
+                <strong class="token-counters__value" id="input-tokens">0</strong>
+              </div>
+              <div class="token-counters__item">
+                <span class="token-counters__label">Output tokens</span>
+                <strong class="token-counters__value" id="output-tokens">0</strong>
+              </div>
+            </div>
+            <p class="sidebar__hint" id="tokens-hint" hidden>
+              Counts marked ~ are estimated from text length.
+            </p>
+            <p class="sidebar__hint" id="context-summary">No context yet.</p>
+            <div class="context-list" id="context-list"></div>
+          </section>
+
+          <section
+            class="sidebar__panel"
+            id="panel-queries"
+            role="tabpanel"
+            aria-labelledby="tab-queries"
+            hidden
+          >
+            <p class="sidebar__hint" id="queries-empty">No queries yet.</p>
+            <div class="query-list" id="query-list"></div>
+          </section>
+        </aside>
+      </div>
     </div>
+    <script src="/js/conversation.js"></script>
     <script src="/js/app.js"></script>
   </body>
 </html>

@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Stage 04: the UI keeps the chat history in memory and sends it with every
+  request, with a **New chat** button, an empty state and a notice when older
+  messages are trimmed from the context.
+- `MAX_MESSAGES` (default 50) and `MAX_MESSAGE_CHARS` (default 8000) request
+  limits, enforced with clear 422 responses.
+- `GET /api/config` exposing the public limits to the frontend.
+- `web/js/conversation.js`: history storage, trimming that never starts with an
+  assistant message, and reset tracking for in-flight requests.
+- Collapsible, resizable details sidebar with a **Context** tab (current context
+  plus cumulative input/output token counters) and a **Queries** tab (JSON body
+  of every request sent).
+- Per-reply input/output token counts and response time; usage is requested with
+  `stream_options.include_usage` (retried once without it on HTTP 400) and
+  estimated from text length, marked with `~`, when the server does not report
+  it.
+
 ## [0.0.3] - 2026-11-30
 
 Stage 03: streaming replies and a stop button.

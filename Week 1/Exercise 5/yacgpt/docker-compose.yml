@@ -9,6 +9,10 @@ services:
     ports:
       # HOST/PORT inside the container are set by .env; the mapping uses PORT too.
       - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      # Request limits, overridable from .env or the shell.
+      MAX_MESSAGES: ${MAX_MESSAGES:-50}
+      MAX_MESSAGE_CHARS: ${MAX_MESSAGE_CHARS:-8000}
     extra_hosts:
       # Lets the container reach an Ollama server running on the Docker host.
       - "host.docker.internal:host-gateway"

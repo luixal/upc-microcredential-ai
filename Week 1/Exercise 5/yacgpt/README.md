@@ -4,9 +4,11 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 03):** replies stream
-token by token over Server-Sent Events and the UI can stop an in-flight reply.
-Conversation history arrives in stage 04.
+The project is built stage by stage. **Current state (stage 04):** the UI keeps
+the conversation in memory and sends the whole history with every request, with
+a **New chat** button, context trimming and request limits. A details sidebar
+shows the current context, the queries sent, token counters and each reply's
+tokens and response time. Model selection arrives in stage 05.
 
 ## Requirements
 
@@ -85,11 +87,34 @@ data: {"type": "delta", "content": "2, "}
 data: {"type": "done"}
 ```
 
+If the server reports token usage (requested with `stream_options`), a
+`{"type": "usage", "prompt_tokens": 12, "completion_tokens": 34}` event arrives
+before `done`. Servers that reject `stream_options` are retried once without it,
+and the UI then estimates the counts from the text length.
+
 If something fails after the stream has started, the last event is
 `{"type": "error", "detail": "..."}`. Failures before it starts (no model,
 unreachable server, upstream 401/403/5xx) still use the JSON statuses above.
 In the browser the Send button becomes **Stop** while a reply is streaming;
 stopping aborts the request and keeps the partial text.
+
+### Conversation context
+
+The UI keeps the history of the current chat in memory and sends the whole
+history with each request, so follow-up questions work. A page reload starts a
+new chat, and **New chat** clears the history and the message list.
+
+`GET /api/config` exposes the public request limits
+(`{"max_messages": 50, "max_message_chars": 8000}`). The API rejects requests
+above them with `422` and a clear message; the UI trims the oldest messages
+(never starting the context with an assistant message) and shows a notice when
+it does.
+
+The **details** sidebar can be collapsed and resized. Its **Context** tab shows
+the messages that will be sent plus cumulative input/output token counters; the
+**Queries** tab lists the JSON body of every request sent in the chat. Each
+assistant reply shows its input/output tokens and response time. Token counts
+come from the server when it reports usage and are marked `~` when estimated.
 
 ## Tests
 
@@ -137,6 +162,8 @@ Everything is configured through environment variables, read only in
 | `MODELS_API_KEY` | API key for that server (may be empty for Ollama) | _(empty)_ |
 | `DEFAULT_MODEL` | Model preselected in the UI | _(none)_ |
 | `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
+| `MAX_MESSAGES` | Maximum number of messages per request | `50` |
+| `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |

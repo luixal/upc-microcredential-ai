@@ -67,6 +67,8 @@ history, multiple conversations, user authentication, system prompts, file uploa
 | `MODELS_API_KEY` | API key for that server (may be empty for Ollama) | _(empty)_ |
 | `DEFAULT_MODEL` | Model preselected in the UI | _(none)_ |
 | `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
+| `MAX_MESSAGES` | Maximum number of messages per request | `50` |
+| `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |

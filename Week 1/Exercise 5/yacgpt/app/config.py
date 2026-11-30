@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     default_model: str | None = None
     request_timeout: float = Field(default=120.0, gt=0)
 
+    # Request limits.
+    max_messages: int = Field(default=50, ge=1)
+    max_message_chars: int = Field(default=8000, ge=1)
+
     # HTTP server.
     host: str = "0.0.0.0"
     port: int = Field(default=8000, ge=1, le=65535)
