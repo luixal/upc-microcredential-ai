@@ -17,13 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/config` exposing the public limits to the frontend.
 - `web/js/conversation.js`: history storage, trimming that never starts with an
   assistant message, and reset tracking for in-flight requests.
-- Collapsible, resizable details sidebar with a **Context** tab (current context
-  plus cumulative input/output token counters) and a **Queries** tab (JSON body
-  of every request sent).
+- Collapsible, resizable details sidebar with fixed token counters and context
+  summary, and a scrolling query log (newest first, collapsible, with
+  syntax-highlighted JSON).
 - Per-reply input/output token counts and response time; usage is requested with
   `stream_options.include_usage` (retried once without it on HTTP 400) and
   estimated from text length, marked with `~`, when the server does not report
   it.
+- Soft UI redesign: frosted card over a blurred background, chat panel and
+  sidebar blended into it, brand mark/favicon and full logo in the empty state,
+  icon-only send button that is white while the composer is empty, and a short
+  send animation.
 
 ## [0.0.3] - 2026-11-30
 

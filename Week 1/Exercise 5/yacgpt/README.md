@@ -110,11 +110,13 @@ above them with `422` and a clear message; the UI trims the oldest messages
 (never starting the context with an assistant message) and shows a notice when
 it does.
 
-The **details** sidebar can be collapsed and resized. Its **Context** tab shows
-the messages that will be sent plus cumulative input/output token counters; the
-**Queries** tab lists the JSON body of every request sent in the chat. Each
-assistant reply shows its input/output tokens and response time. Token counts
-come from the server when it reports usage and are marked `~` when estimated.
+The **details** sidebar can be collapsed and resized. It keeps the cumulative
+input/output token counters and the context summary (message count and
+character size) fixed at the top, with a scrolling log of the requests sent in
+the chat below. Each request is collapsible — the newest starts expanded — and
+its JSON is syntax highlighted. Each assistant reply shows its input/output
+tokens and response time; token counts come from the server when it reports
+usage and are marked `~` when estimated.
 
 ## Tests
 

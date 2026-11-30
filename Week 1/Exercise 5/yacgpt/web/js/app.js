@@ -13,10 +13,9 @@ const inputTokensEl = document.getElementById("input-tokens");
 const outputTokensEl = document.getElementById("output-tokens");
 const tokensHint = document.getElementById("tokens-hint");
 const contextSummary = document.getElementById("context-summary");
-const contextList = document.getElementById("context-list");
 const queriesEmpty = document.getElementById("queries-empty");
 const queryList = document.getElementById("query-list");
-const tabs = Array.from(document.querySelectorAll("[role='tab']"));
+const sidebarQueries = document.getElementById("sidebar-queries");
 
 const ROLE_LABELS = {
   user: "You",
@@ -77,10 +76,18 @@ function appendMessage(kind, text) {
   return item;
 }
 
+function updateSendButton() {
+  const idle = controller === null && input.value.trim() === "";
+  sendButton.classList.toggle("composer__send--idle", idle);
+}
+
 function setStreaming(streaming) {
   input.disabled = streaming;
-  sendButton.textContent = streaming ? "Stop" : "Send";
   sendButton.classList.toggle("composer__send--stop", streaming);
+  const label = streaming ? "Stop generating" : "Send message";
+  sendButton.setAttribute("aria-label", label);
+  sendButton.title = label;
+  updateSendButton();
 }
 
 function errorMessage(data, status) {
@@ -140,47 +147,64 @@ function renderContext() {
 
   if (messages.length === 0) {
     contextSummary.textContent = "No context yet.";
-  } else {
-    const noun = (count) => (count === 1 ? "message" : "messages");
-    contextSummary.textContent = trimmed
-      ? `Sending the last ${messages.length} of ${conversation.length} messages.`
-      : `Sending all ${messages.length} ${noun(messages.length)}.`;
+    return;
   }
 
-  contextList.replaceChildren();
-  messages.forEach((message) => {
-    const item = document.createElement("article");
-    item.className = "context-item";
+  const size = JSON.stringify(messages).length.toLocaleString("en-US");
+  const noun = messages.length === 1 ? "message" : "messages";
+  const summary = trimmed
+    ? `Sending the last ${messages.length} of ${conversation.length} messages`
+    : `Sending all ${messages.length} ${noun}`;
+  contextSummary.textContent = `${summary} · ${size} chars`;
+}
 
-    const role = document.createElement("span");
-    role.className = "context-item__role";
-    role.textContent = message.role;
+function escapeHtml(value) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
-    const text = document.createElement("p");
-    text.className = "context-item__text";
-    text.textContent = message.content;
-
-    item.append(role, text);
-    contextList.append(item);
-  });
+function highlightJson(value) {
+  const json = escapeHtml(JSON.stringify(value, null, 2));
+  return json.replace(
+    /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
+    (match, stringToken, colon, keyword, number) => {
+      if (stringToken !== undefined) {
+        return colon !== undefined
+          ? `<span class="json-key">${stringToken}${colon}</span>`
+          : `<span class="json-string">${stringToken}</span>`;
+      }
+      if (keyword !== undefined) {
+        const kind = keyword === "null" ? "null" : "boolean";
+        return `<span class="json-${kind}">${keyword}</span>`;
+      }
+      return `<span class="json-number">${number}</span>`;
+    },
+  );
 }
 
 function renderQueries() {
   queriesEmpty.hidden = queries.length > 0;
   queryList.replaceChildren();
 
-  queries.forEach((query) => {
-    const item = document.createElement("article");
+  // Newest first; the most recent query starts fully expanded.
+  [...queries].reverse().forEach((query, index) => {
+    const item = document.createElement("details");
     item.className = "query-item";
+    if (index === 0) {
+      item.open = true;
+    }
 
-    const meta = document.createElement("p");
-    meta.className = "query-item__meta";
-    meta.textContent = `POST /api/chat/stream · ${query.at.toLocaleTimeString()}`;
+    const summary = document.createElement("summary");
+    summary.className = "query-item__summary";
+    summary.textContent = `POST /api/chat/stream · ${query.at.toLocaleTimeString()}`;
 
     const body = document.createElement("pre");
-    body.textContent = JSON.stringify(query.body, null, 2);
+    body.className = "query-item__json";
+    body.innerHTML = highlightJson(query.body);
 
-    item.append(meta, body);
+    item.append(summary, body);
     queryList.append(item);
   });
 }
@@ -188,6 +212,7 @@ function renderQueries() {
 function logQuery(messages) {
   queries.push({ at: new Date(), body: { messages } });
   renderQueries();
+  sidebarQueries.scrollTop = 0;
 }
 
 function showResponseMetrics(bubble, inputTokens, outputTokens, estimated, elapsedMs) {
@@ -242,6 +267,10 @@ async function sendMessage() {
   }
 
   input.value = "";
+  sendButton.classList.remove("composer__send--sent");
+  void sendButton.offsetWidth;
+  sendButton.classList.add("composer__send--sent");
+
   appendMessage("user", text);
   autoScroll = true;
   scrollToBottom();
@@ -432,16 +461,6 @@ function setSidebarWidth(width) {
   document.documentElement.style.setProperty("--sidebar-width", `${clamped}px`);
 }
 
-function selectTab(selected) {
-  tabs.forEach((tab) => {
-    const isSelected = tab === selected;
-    tab.setAttribute("aria-selected", String(isSelected));
-    tab.tabIndex = isSelected ? 0 : -1;
-    document.getElementById(tab.getAttribute("aria-controls")).hidden =
-      !isSelected;
-  });
-}
-
 messageList.addEventListener("scroll", () => {
   autoScroll = isNearBottom();
 });
@@ -495,21 +514,6 @@ sidebarResizer.addEventListener("keydown", (event) => {
   setSidebarWidth(width + (event.key === "ArrowLeft" ? 16 : -16));
 });
 
-tabs.forEach((tab) => {
-  tab.addEventListener("click", () => selectTab(tab));
-  tab.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
-      return;
-    }
-    event.preventDefault();
-    const index = tabs.indexOf(tab);
-    const step = event.key === "ArrowRight" ? 1 : -1;
-    const next = tabs[(index + step + tabs.length) % tabs.length];
-    next.focus();
-    selectTab(next);
-  });
-});
-
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (controller) {
@@ -527,10 +531,17 @@ input.addEventListener("keydown", (event) => {
   }
 });
 
+input.addEventListener("input", updateSendButton);
+
+sendButton.addEventListener("animationend", () => {
+  sendButton.classList.remove("composer__send--sent");
+});
+
 renderMetrics();
 renderQueries();
 renderContext();
 setSidebarOpen(true);
 loadConfig();
 updateEmptyState();
+updateSendButton();
 input.focus();

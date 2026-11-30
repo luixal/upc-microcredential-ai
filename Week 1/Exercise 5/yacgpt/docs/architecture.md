@@ -30,6 +30,9 @@ app/
     llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
 web/
   index.html       chat page: history list, textarea, send/stop, new chat
+  favicon.svg      brand mark as the browser favicon
+  img/logo-mark.svg  brand mark used in the header
+  img/logo-full.svg  full logo shown in the empty state
   css/style.css    responsive chat layout
   js/conversation.js  in-memory history and context trimming
   js/app.js        streaming renderer, details sidebar, metrics, Stop button
@@ -137,6 +140,10 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 
 ## Frontend behaviour
 
+- Layout: a frosted app card floats over a soft, blurred background. The chat is
+  a white floating panel and the details sidebar blends into the card. The brand
+  mark is used in the header and as the favicon; the full logo is centred in the
+  empty state.
 - `Conversation` (`web/js/conversation.js`) holds the current chat in memory as
   `{role, content}` entries; the server is stateless and a reload starts a new
   chat.
@@ -162,10 +169,11 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
 - The **details** sidebar can be hidden with its header button and resized by
-  dragging its edge (or with the arrow keys when the separator is focused). Its
-  **Context** tab shows the context that will be sent next plus cumulative
-  input/output token counters; the **Queries** tab lists the JSON body of every
-  chat request sent since the chat started. Both reset on **New chat**.
+  dragging its edge (or with the arrow keys when the separator is focused). It
+  keeps the cumulative input/output token counters and the context summary
+  (message count and serialized size) fixed at the top; below, the chat requests
+  scroll newest first, each collapsible with syntax-highlighted JSON (the newest
+  starts open). Everything resets on **New chat**.
 - Each assistant reply shows `In`/`Out` tokens and its response time. Counts
   come from the `usage` event when the server reports them; otherwise they are
   estimated from text length and prefixed with `~`.

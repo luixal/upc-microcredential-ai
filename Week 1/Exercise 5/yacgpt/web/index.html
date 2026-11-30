@@ -4,30 +4,47 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>YACGPT</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/css/style.css" />
   </head>
   <body>
     <div class="app">
-      <header class="app__header">
-        <h1>YACGPT</h1>
-        <div class="app__actions">
-          <button type="button" id="new-chat" class="app__button">New chat</button>
-          <button
-            type="button"
-            id="toggle-sidebar"
-            class="app__button"
-            aria-expanded="true"
-            aria-controls="sidebar"
-          >
-            Hide details
-          </button>
-        </div>
-      </header>
       <div class="app__body">
         <main class="chat">
-          <p class="empty-state" id="empty-state">
-            No messages yet. Type something to start.
-          </p>
+          <header class="chat__header">
+            <div class="app__brand">
+              <img
+                class="app__brand-mark"
+                src="/img/logo-mark.svg"
+                alt=""
+                aria-hidden="true"
+              />
+              <h1>YACGPT</h1>
+            </div>
+            <div class="app__actions">
+              <button type="button" id="new-chat" class="app__button">
+                New chat
+              </button>
+              <button
+                type="button"
+                id="toggle-sidebar"
+                class="app__button"
+                aria-expanded="true"
+                aria-controls="sidebar"
+              >
+                Hide details
+              </button>
+            </div>
+          </header>
+
+          <div class="empty-state" id="empty-state">
+            <img
+              class="empty-state__logo"
+              src="/img/logo-full.svg"
+              alt="YACGPT — Yet Another ChatGPT"
+            />
+            <p class="empty-state__text">No messages yet. Type something to start.</p>
+          </div>
           <ul class="messages" id="messages" aria-live="polite"></ul>
           <p class="context-notice" id="context-notice" role="status" hidden>
             Older messages are no longer included in the context.
@@ -40,7 +57,36 @@
               placeholder="Type a message and press Enter"
               aria-label="Message"
             ></textarea>
-            <button type="submit" id="send-button" class="composer__send">Send</button>
+            <button
+              type="submit"
+              id="send-button"
+              class="composer__send composer__send--idle"
+              aria-label="Send message"
+              title="Send message"
+            >
+              <svg
+                class="composer__send-icon composer__send-icon--send"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M22 2 11 13" />
+                <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
+              </svg>
+              <svg
+                class="composer__send-icon composer__send-icon--stop"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+              </svg>
+            </button>
           </form>
         </main>
 
@@ -53,37 +99,7 @@
             aria-label="Resize details panel"
             tabindex="0"
           ></div>
-          <div class="sidebar__tabs" role="tablist" aria-label="Conversation details">
-            <button
-              type="button"
-              class="sidebar__tab"
-              id="tab-context"
-              role="tab"
-              aria-selected="true"
-              aria-controls="panel-context"
-              tabindex="0"
-            >
-              Context
-            </button>
-            <button
-              type="button"
-              class="sidebar__tab"
-              id="tab-queries"
-              role="tab"
-              aria-selected="false"
-              aria-controls="panel-queries"
-              tabindex="-1"
-            >
-              Queries
-            </button>
-          </div>
-
-          <section
-            class="sidebar__panel"
-            id="panel-context"
-            role="tabpanel"
-            aria-labelledby="tab-context"
-          >
+          <div class="sidebar__header">
             <div class="token-counters">
               <div class="token-counters__item">
                 <span class="token-counters__label">Input tokens</span>
@@ -98,19 +114,12 @@
               Counts marked ~ are estimated from text length.
             </p>
             <p class="sidebar__hint" id="context-summary">No context yet.</p>
-            <div class="context-list" id="context-list"></div>
-          </section>
+          </div>
 
-          <section
-            class="sidebar__panel"
-            id="panel-queries"
-            role="tabpanel"
-            aria-labelledby="tab-queries"
-            hidden
-          >
+          <div class="sidebar__queries" id="sidebar-queries">
             <p class="sidebar__hint" id="queries-empty">No queries yet.</p>
             <div class="query-list" id="query-list"></div>
-          </section>
+          </div>
         </aside>
       </div>
     </div>
