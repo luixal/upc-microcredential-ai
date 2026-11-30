@@ -1,4 +1,5 @@
 from collections.abc import Callable
+import json
 
 import httpx
 from fastapi.testclient import TestClient
@@ -27,6 +28,7 @@ def build_client(handler: Handler, **settings_overrides: object) -> TestClient:
 def catalogue_handler(
     models: list[dict[str, str]],
     running: list[dict[str, str]] | None = None,
+    capabilities: dict[str, list[str]] | None = None,
     captured: list[httpx.Request] | None = None,
 ) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -38,6 +40,14 @@ def catalogue_handler(
             if running is None:
                 return httpx.Response(404, json={"error": "not found"})
             return httpx.Response(200, json={"models": running})
+        if request.url.path == "/api/show":
+            if capabilities is None:
+                return httpx.Response(404, json={"error": "not found"})
+            model = json.loads(request.content).get("model")
+            caps = capabilities.get(model)
+            if caps is None:
+                return httpx.Response(404, json={"error": "unknown model"})
+            return httpx.Response(200, json={"capabilities": caps})
         return httpx.Response(404, json={"error": "not found"})
 
     return handler
@@ -49,6 +59,10 @@ def test_lists_models_with_running_flags() -> None:
         catalogue_handler(
             [{"id": "llama3"}, {"id": "qwen2"}],
             running=[{"name": "llama3", "model": "llama3"}],
+            capabilities={
+                "llama3": ["completion", "vision"],
+                "qwen2": ["completion"],
+            },
             captured=captured,
         ),
         models_api_key="secret-key",
@@ -59,13 +73,15 @@ def test_lists_models_with_running_flags() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "models": [
-            {"id": "llama3", "running": True},
-            {"id": "qwen2", "running": False},
+            {"id": "llama3", "running": True, "supports_images": True},
+            {"id": "qwen2", "running": False, "supports_images": False},
         ]
     }
-    assert [request.url.path for request in captured] == ["/v1/models", "/api/ps"]
+    paths = [request.url.path for request in captured]
+    assert paths[:2] == ["/v1/models", "/api/ps"]
+    assert paths.count("/api/show") == 2
     assert captured[0].headers["authorization"] == "Bearer secret-key"
-    assert "authorization" not in captured[1].headers
+    assert all("authorization" not in request.headers for request in captured[1:])
 
 
 def test_running_detection_is_best_effort() -> None:
@@ -76,7 +92,9 @@ def test_running_detection_is_best_effort() -> None:
     response = client.get("/api/models")
 
     assert response.status_code == 200
-    assert response.json() == {"models": [{"id": "llama3", "running": False}]}
+    assert response.json() == {
+        "models": [{"id": "llama3", "running": False, "supports_images": None}]
+    }
 
 
 def test_running_endpoint_is_not_called_for_non_v1_bases() -> None:
@@ -89,6 +107,9 @@ def test_running_endpoint_is_not_called_for_non_v1_bases() -> None:
     response = client.get("/api/models")
 
     assert response.status_code == 200
+    assert response.json() == {
+        "models": [{"id": "llama3", "running": False, "supports_images": None}]
+    }
     assert [request.url.path for request in captured] == ["/api/models"]
 
 
@@ -102,7 +123,9 @@ def test_skips_entries_without_an_id() -> None:
     response = client.get("/api/models")
 
     assert response.status_code == 200
-    assert response.json() == {"models": [{"id": "llama3", "running": False}]}
+    assert response.json() == {
+        "models": [{"id": "llama3", "running": False, "supports_images": None}]
+    }
 
 
 def test_models_upstream_error_returns_502() -> None:
@@ -140,3 +163,17 @@ def test_models_invalid_payload_returns_502() -> None:
 
     assert response.status_code == 502
     assert "unexpected response" in response.json()["detail"]
+
+
+def test_image_support_is_best_effort() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "llama3"}]})
+        return httpx.Response(500, json={"error": "boom"})
+
+    client = build_client(handler)
+
+    response = client.get("/api/models")
+
+    assert response.status_code == 200
+    assert response.json()["models"][0]["supports_images"] is None

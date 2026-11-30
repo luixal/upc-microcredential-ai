@@ -50,27 +50,17 @@
             Older messages are no longer included in the context.
           </p>
           <form class="composer" id="composer">
-            <div class="composer__field">
-              <textarea
-                id="message-input"
-                class="composer__input"
-                rows="1"
-                placeholder="Type a message and press Enter"
-                aria-label="Message"
-              ></textarea>
-              <div class="model-picker" id="model-picker">
+            <div class="attachments" id="attachments" hidden></div>
+            <div class="composer__row">
+              <div class="composer__field">
                 <button
                   type="button"
-                  id="model-button"
-                  class="model-picker__button"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-controls="model-menu"
-                  aria-label="Select model"
+                  id="image-button"
+                  class="composer__image-button"
+                  aria-label="Attach image"
+                  title="Attach image"
                 >
-                  <span class="model-picker__value" id="model-value">Model</span>
                   <svg
-                    class="model-picker__chevron"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -80,53 +70,95 @@
                     aria-hidden="true"
                     focusable="false"
                   >
-                    <path d="m6 9 6 6 6-6" />
+                    <rect x="3" y="3" width="18" height="18" rx="4" />
+                    <circle cx="9" cy="9" r="1.6" />
+                    <path d="m21 15-4.2-4.2a2 2 0 0 0-2.8 0L6 19" />
                   </svg>
                 </button>
-                <div
-                  class="model-picker__menu"
-                  id="model-menu"
-                  role="listbox"
-                  aria-label="Available models"
+                <input
+                  type="file"
+                  id="image-input"
+                  accept="image/*"
+                  multiple
                   hidden
-                >
-                  <p class="model-picker__status" id="model-status">
-                    Loading models…
-                  </p>
-                  <div class="model-picker__options" id="model-options"></div>
+                />
+                <textarea
+                  id="message-input"
+                  class="composer__input"
+                  rows="1"
+                  placeholder="Type a message and press Enter"
+                  aria-label="Message"
+                ></textarea>
+                <div class="model-picker" id="model-picker">
+                  <button
+                    type="button"
+                    id="model-button"
+                    class="model-picker__button"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    aria-controls="model-menu"
+                    aria-label="Select model"
+                  >
+                    <span class="model-picker__value" id="model-value">Model</span>
+                    <svg
+                      class="model-picker__chevron"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div
+                    class="model-picker__menu"
+                    id="model-menu"
+                    role="listbox"
+                    aria-label="Available models"
+                    hidden
+                  >
+                    <p class="model-picker__status" id="model-status">
+                      Loading models…
+                    </p>
+                    <div class="model-picker__options" id="model-options"></div>
+                  </div>
                 </div>
               </div>
+              <button
+                type="submit"
+                id="send-button"
+                class="composer__send composer__send--idle"
+                aria-label="Send message"
+                title="Send message"
+              >
+                <svg
+                  class="composer__send-icon composer__send-icon--send"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M22 2 11 13" />
+                  <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
+                </svg>
+                <svg
+                  class="composer__send-icon composer__send-icon--stop"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                </svg>
+              </button>
             </div>
-            <button
-              type="submit"
-              id="send-button"
-              class="composer__send composer__send--idle"
-              aria-label="Send message"
-              title="Send message"
-            >
-              <svg
-                class="composer__send-icon composer__send-icon--send"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path d="M22 2 11 13" />
-                <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
-              </svg>
-              <svg
-                class="composer__send-icon composer__send-icon--stop"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
-              </svg>
-            </button>
           </form>
         </main>
 

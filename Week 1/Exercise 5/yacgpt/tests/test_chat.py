@@ -266,3 +266,90 @@ def test_limits_are_inclusive() -> None:
     )
 
     assert response.status_code == 200
+
+
+def test_multimodal_message_is_forwarded() -> None:
+    captured: list[httpx.Request] = []
+    client = build_client(completion_handler(captured=captured), default_model="m")
+    content = [
+        {"type": "text", "text": "What is in this image?"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+    ]
+
+    response = client.post(
+        "/api/chat",
+        json={"messages": [{"role": "user", "content": content}]},
+    )
+
+    assert response.status_code == 200
+    assert json.loads(captured[0].content)["messages"][0]["content"] == content
+
+
+def test_image_parts_do_not_count_toward_the_char_limit() -> None:
+    client = build_client(
+        completion_handler(),
+        default_model="test-model",
+        max_message_chars=5,
+    )
+    image = "data:image/png;base64," + "A" * 5000
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "hello"},
+                        {"type": "image_url", "image_url": {"url": image}},
+                    ],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 200
+
+
+def test_text_in_multimodal_message_respects_the_char_limit() -> None:
+    client = build_client(
+        completion_handler(),
+        default_model="test-model",
+        max_message_chars=5,
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": "123456"}],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+    assert "Message too long" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [],
+        [{"type": "text", "text": ""}],
+        [{"type": "audio", "url": "https://example.test/a.mp3"}],
+    ],
+)
+def test_invalid_multimodal_content_returns_422(
+    content: list[dict[str, str]],
+) -> None:
+    client = build_client(completion_handler(), default_model="test-model")
+
+    response = client.post(
+        "/api/chat",
+        json={"messages": [{"role": "user", "content": content}]},
+    )
+
+    assert response.status_code == 422

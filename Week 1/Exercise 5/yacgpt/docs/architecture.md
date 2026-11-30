@@ -21,7 +21,7 @@ the composer, so each request names the selected model.
 app/
   __init__.py      package marker and __version__
   config.py        Settings (pydantic-settings); the only env reader
-  schemas.py       API models: ChatRequest, ChatResponse, ChatMessage
+  schemas.py       API models: text/multimodal chat messages
   main.py          create_app(), logging, exception handler, routers, static mount
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
   dependencies.py  shared FastAPI dependencies (get_llm_client)
@@ -104,12 +104,17 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   "default_model": ...}`. Only public settings are returned; never URLs or
   credentials.
 - `GET /api/models` proxies `{MODELS_API_URL}/models` and returns
-  `{"models": [{"id": ..., "running": bool}]}`. Running flags are best effort:
-  when the base URL ends in `/v1`, Ollama's `/api/ps` is queried with a short
-  timeout; any failure just means no model is marked as running.
+  `{"models": [{"id": ..., "running": bool, "supports_images": bool | null}]}`.
+  Running flags are best effort: when the base URL ends in `/v1`, Ollama's
+  `/api/ps` is queried with a short timeout; any failure just means no model is
+  marked as running. Vision support is also best effort, via `/api/show`'s
+  `capabilities`; `null` means unknown.
 - Limits: `validated_chat_request` runs after the Pydantic body validation and
   raises `422` with a readable `detail` when there are too many messages or one
-  is too long. Both `/api/chat` and `/api/chat/stream` use it.
+  is too long. `MAX_MESSAGE_CHARS` counts text parts only, so image payloads do
+  not trip it. Both `/api/chat` and `/api/chat/stream` use it.
+- A message `content` may be a string or a list of `text` / `image_url` parts
+  (OpenAI multimodal format); parts are forwarded unchanged.
 - `/` → `web/` mounted with `StaticFiles(html=True)`, so `/` serves
   `web/index.html` and `/css/...`, `/js/...` are served as-is.
 
@@ -191,6 +196,12 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
   the selected id as `model`. Models that Ollama reports as loaded get a green
   dot; other servers show plain dots. The catalogue is refetched after every
   reply (unless the menu is open) so the running dots stay current.
+- The picture button at the left of the composer (or dropping files onto the
+  chat) attaches up to four images. They are downscaled in the browser, shown as
+  thumbnails, and sent as `image_url` parts with the next message. The button is
+  disabled when the selected model reports no vision capability; when
+  capabilities are unknown it stays enabled. Base64 image data is redacted in
+  the sidebar request log.
 - Each assistant reply shows `In`/`Out` tokens, its response time and the model
   that generated it. Counts come from the `usage` event when the server reports
   them; otherwise they are estimated from text length and prefixed with `~`.
@@ -265,6 +276,17 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Custom listbox instead of `<select>` | Native options cannot render coloured running dots. |
 | `default_model` exposed in `GET /api/config` | The UI needs an initial value without hardcoding it. |
 | Selection kept per chat, reset on New chat | Matches the "default model when the conversation is empty" rule. |
+
+## Multimodal input
+
+| Decision | Rationale |
+| --- | --- |
+| OpenAI `image_url` content parts | Works with Ollama and other OpenAI-compatible servers. |
+| Capability detection via Ollama `/api/show` | Disables attachments only when the server is sure; unknown keeps them enabled. |
+| Base64 data URLs straight from the browser | No upload endpoint or file storage on the server. |
+| Client-side downscale (max 1400 px, JPEG 0.85) | Keeps requests small for local models. |
+| Base64 redacted in the query log | The sidebar stays readable and fast. |
+| `MAX_MESSAGE_CHARS` counts text only | Images are binary payloads, not message text. |
 
 ## Planned changes
 

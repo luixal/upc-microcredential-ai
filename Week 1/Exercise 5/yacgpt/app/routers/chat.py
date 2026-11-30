@@ -44,7 +44,7 @@ def validated_chat_request(
             ),
         )
     for message in request.messages:
-        if len(message.content) > settings.max_message_chars:
+        if len(message.text) > settings.max_message_chars:
             raise HTTPException(
                 status_code=422,
                 detail=(

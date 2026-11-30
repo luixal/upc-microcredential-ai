@@ -125,6 +125,18 @@ other OpenAI-compatible servers simply report every model as not running. The
 catalogue is refetched after every reply, so the dots reflect the model that
 was just used.
 
+### Images
+
+The picture button at the left of the composer (or dropping files onto the
+conversation) attaches up to four images to the next message. They are sent as
+OpenAI `image_url` content parts using base64 data URLs; large images are
+downscaled in the browser (max 1400 px, JPEG) to keep payloads small.
+
+`GET /api/models` also reports `supports_images`. When Ollama's `/api/show`
+reports that the selected model has no `vision` capability, the image button is
+disabled; when capabilities cannot be determined it stays enabled and the model
+server decides. `MAX_MESSAGE_CHARS` applies to text parts only.
+
 The **details** sidebar can be collapsed and resized. It keeps the cumulative
 input/output token counters and the context summary (message count and
 character size) fixed at the top, with a scrolling log of the chat traffic

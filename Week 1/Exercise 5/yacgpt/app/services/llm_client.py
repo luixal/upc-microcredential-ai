@@ -1,5 +1,6 @@
 """Async client for OpenAI-compatible model servers."""
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Sequence
@@ -35,10 +36,11 @@ class Usage:
 
 @dataclass(frozen=True)
 class ModelInfo:
-    """A model exposed by the server and its best-effort running state."""
+    """A model exposed by the server and its best-effort capabilities."""
 
     id: str
     running: bool = False
+    supports_images: bool | None = None
 
 
 def _upstream_error(status_code: int) -> ModelServerError:
@@ -283,9 +285,46 @@ class LLMClient:
             raise ModelServerError(502, UNEXPECTED_RESPONSE) from exc
 
         running = await self._running_model_ids()
+        image_support = await asyncio.gather(
+            *(self._supports_images(model.id) for model in models)
+        )
         return [
-            ModelInfo(id=model.id, running=model.id in running) for model in models
+            ModelInfo(
+                id=model.id,
+                running=model.id in running,
+                supports_images=image_support[index],
+            )
+            for index, model in enumerate(models)
         ]
+
+    async def _supports_images(self, model_id: str) -> bool | None:
+        """Best-effort vision support, using Ollama's ``/api/show``.
+
+        Returns None when the server does not expose capabilities (or the
+        lookup fails), so the UI can leave the feature enabled and let the
+        model server reject unsupported requests.
+        """
+        base = self._settings.models_api_url.rstrip("/")
+        if not base.endswith("/v1"):
+            return None
+
+        url = f"{base[: -len('/v1')]}/api/show"
+        try:
+            async with self._new_http_client() as client:
+                response = await client.post(
+                    url,
+                    json={"model": model_id},
+                    timeout=min(self._settings.request_timeout, 2.0),
+                )
+                if not response.is_success:
+                    return None
+                capabilities = response.json().get("capabilities")
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+            return None
+
+        if not isinstance(capabilities, list):
+            return None
+        return "vision" in capabilities
 
     async def _running_model_ids(self) -> set[str]:
         """Best-effort detection of models loaded in memory.

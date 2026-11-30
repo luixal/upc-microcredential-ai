@@ -1,17 +1,58 @@
 """Pydantic models for the public API."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Role = Literal["system", "user", "assistant"]
 
 
+class TextPart(BaseModel):
+    """A text fragment inside a multimodal message."""
+
+    type: Literal["text"]
+    text: str = Field(min_length=1)
+
+
+class ImageUrl(BaseModel):
+    """The URL of an image part (usually a base64 data URL)."""
+
+    url: str = Field(min_length=1)
+
+
+class ImagePart(BaseModel):
+    """An image fragment in OpenAI's chat content format."""
+
+    type: Literal["image_url"]
+    image_url: ImageUrl
+
+
+ContentPart = Annotated[TextPart | ImagePart, Field(discriminator="type")]
+
+
 class ChatMessage(BaseModel):
-    """A single message in OpenAI chat format."""
+    """A single message in OpenAI chat format, text or multimodal."""
 
     role: Role
-    content: str = Field(min_length=1)
+    content: str | list[ContentPart]
+
+    @field_validator("content")
+    @classmethod
+    def _content_is_not_empty(
+        cls, value: str | list[ContentPart]
+    ) -> str | list[ContentPart]:
+        if not value:
+            raise ValueError("content must not be empty")
+        return value
+
+    @property
+    def text(self) -> str:
+        """The plain text of the message, ignoring image parts."""
+        if isinstance(self.content, str):
+            return self.content
+        return "\n".join(
+            part.text for part in self.content if isinstance(part, TextPart)
+        )
 
 
 class ChatRequest(BaseModel):

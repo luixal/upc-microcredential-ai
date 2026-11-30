@@ -14,6 +14,7 @@ class ModelOption(BaseModel):
 
     id: str
     running: bool
+    supports_images: bool | None
 
 
 class ModelsResponse(BaseModel):
@@ -28,6 +29,11 @@ async def models(client: LLMClient = Depends(get_llm_client)) -> ModelsResponse:
     catalogue = await client.list_models()
     return ModelsResponse(
         models=[
-            ModelOption(id=model.id, running=model.running) for model in catalogue
+            ModelOption(
+                id=model.id,
+                running=model.running,
+                supports_images=model.supports_images,
+            )
+            for model in catalogue
         ]
     )

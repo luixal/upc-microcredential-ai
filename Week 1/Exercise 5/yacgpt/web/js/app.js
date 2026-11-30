@@ -24,6 +24,11 @@ const modelMenu = document.getElementById("model-menu");
 const modelOptions = document.getElementById("model-options");
 const modelStatus = document.getElementById("model-status");
 
+const chatElement = document.querySelector(".chat");
+const imageButton = document.getElementById("image-button");
+const imageInput = document.getElementById("image-input");
+const attachmentsEl = document.getElementById("attachments");
+
 const ROLE_LABELS = {
   user: "You",
   assistant: "YACGPT",
@@ -37,6 +42,9 @@ const DEFAULT_MAX_MESSAGES = 50;
 const DEFAULT_MAX_MESSAGE_CHARS = 8000;
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 640;
+const MAX_ATTACHMENTS = 4;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_SIDE = 1400;
 
 const conversation = new Conversation();
 const metrics = { inputTokens: 0, outputTokens: 0, estimated: false };
@@ -52,6 +60,7 @@ let selectedModel = null;
 let modelsLoaded = false;
 let modelsError = false;
 let modelsLoading = false;
+let attachments = [];
 
 function isNearBottom() {
   const distance =
@@ -67,7 +76,7 @@ function updateEmptyState() {
   emptyState.hidden = messageList.children.length > 0;
 }
 
-function appendMessage(kind, text) {
+function appendMessage(kind, text, images = []) {
   const item = document.createElement("li");
   item.className = `message message--${kind}`;
 
@@ -81,6 +90,15 @@ function appendMessage(kind, text) {
   body.textContent = text;
 
   item.append(role, body);
+
+  images.forEach((src) => {
+    const image = document.createElement("img");
+    image.className = "message__image";
+    image.src = src;
+    image.alt = "Attached image";
+    item.append(image);
+  });
+
   messageList.append(item);
   updateEmptyState();
   if (autoScroll) {
@@ -163,12 +181,12 @@ function renderContext() {
     return;
   }
 
-  const size = JSON.stringify(messages).length.toLocaleString("en-US");
+  const size = JSON.stringify(messages).length;
   const noun = messages.length === 1 ? "message" : "messages";
   const summary = trimmed
     ? `Sending the last ${messages.length} of ${conversation.length} messages`
     : `Sending all ${messages.length} ${noun}`;
-  contextSummary.textContent = `${summary} · ${size} chars`;
+  contextSummary.textContent = `${summary} · ${formatSize(size)}`;
 }
 
 function escapeHtml(value) {
@@ -239,7 +257,11 @@ function renderQueries() {
 
     item.append(summary);
     item.append(
-      renderQueryBlock("Request", query.body, "query-item__block--request"),
+      renderQueryBlock(
+        "Request",
+        redactForLog(query.body),
+        "query-item__block--request",
+      ),
       renderQueryBlock(
         "Response",
         query.response,
@@ -318,6 +340,191 @@ function showResponseMetrics(
   bubble.append(meta);
 }
 
+function messageText(message) {
+  if (typeof message.content === "string") {
+    return message.content;
+  }
+  return message.content
+    .filter((part) => part.type === "text")
+    .map((part) => part.text)
+    .join("\n");
+}
+
+function formatSize(characters) {
+  if (characters < 1000) {
+    return `${characters} chars`;
+  }
+  if (characters < 1_000_000) {
+    return `${(characters / 1000).toFixed(1)} kB`;
+  }
+  return `${(characters / 1_000_000).toFixed(1)} MB`;
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("Could not read the file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Could not decode the image."));
+    image.src = src;
+  });
+}
+
+async function prepareImage(file) {
+  const dataUrl = await readFileAsDataUrl(file);
+  try {
+    const image = await loadImageElement(dataUrl);
+    const longest = Math.max(image.width, image.height);
+    if (longest <= MAX_IMAGE_SIDE && dataUrl.length <= 1_500_000) {
+      return dataUrl;
+    }
+
+    const scale = Math.min(1, MAX_IMAGE_SIDE / longest);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) {
+      return dataUrl;
+    }
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } catch {
+    return dataUrl;
+  }
+}
+
+function renderAttachments() {
+  attachmentsEl.replaceChildren();
+  attachmentsEl.hidden = attachments.length === 0;
+
+  attachments.forEach((attachment) => {
+    const item = document.createElement("div");
+    item.className = "attachment";
+
+    const image = document.createElement("img");
+    image.className = "attachment__image";
+    image.src = attachment.dataUrl;
+    image.alt = attachment.name;
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "attachment__remove";
+    remove.setAttribute("aria-label", `Remove ${attachment.name}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      attachments = attachments.filter((entry) => entry.id !== attachment.id);
+      renderAttachments();
+      input.focus();
+    });
+
+    item.append(image, remove);
+    attachmentsEl.append(item);
+  });
+}
+
+function clearAttachments() {
+  attachments = [];
+  renderAttachments();
+}
+
+async function addImageFiles(files) {
+  if (imageButton.disabled) {
+    appendMessage("error", "The selected model does not support images.");
+    return;
+  }
+
+  const images = Array.from(files).filter((file) =>
+    file.type.startsWith("image/"),
+  );
+  if (images.length === 0) {
+    return;
+  }
+
+  for (const file of images) {
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      appendMessage(
+        "error",
+        `At most ${MAX_ATTACHMENTS} images can be attached to one message.`,
+      );
+      break;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      appendMessage("error", `"${file.name}" is too large (max 10 MB).`);
+      continue;
+    }
+    try {
+      const dataUrl = await prepareImage(file);
+      attachments.push({
+        id: `${Date.now()}-${Math.random()}`,
+        name: file.name,
+        dataUrl,
+      });
+    } catch {
+      appendMessage("error", `Could not read "${file.name}".`);
+    }
+  }
+
+  renderAttachments();
+}
+
+function updateImageSupport() {
+  const model = availableModels.find((entry) => entry.id === selectedModel);
+  const supported = model ? model.supports_images : null;
+  const label =
+    supported === false
+      ? "The selected model does not support images"
+      : "Attach image";
+
+  imageButton.disabled = supported === false;
+  imageButton.title = label;
+  imageButton.setAttribute("aria-label", label);
+
+  if (supported === false && attachments.length > 0) {
+    clearAttachments();
+  }
+}
+
+function redactForLog(body) {
+  if (!body || !Array.isArray(body.messages)) {
+    return body;
+  }
+  return {
+    ...body,
+    messages: body.messages.map((message) => {
+      if (!Array.isArray(message.content)) {
+        return message;
+      }
+      return {
+        ...message,
+        content: message.content.map((part) => {
+          if (
+            part.type === "image_url" &&
+            part.image_url &&
+            typeof part.image_url.url === "string" &&
+            part.image_url.url.startsWith("data:")
+          ) {
+            const comma = part.image_url.url.indexOf(",");
+            const header =
+              comma === -1 ? "data:image" : part.image_url.url.slice(0, comma + 1);
+            return { ...part, image_url: { url: `${header}…` } };
+          }
+          return part;
+        }),
+      };
+    }),
+  };
+}
+
 function renderModelPicker() {
   modelValue.textContent = selectedModel || "Select model";
   modelButton.title = selectedModel ? `Model: ${selectedModel}` : "Select model";
@@ -359,6 +566,8 @@ function renderModelPicker() {
   } else if (availableModels.length === 0) {
     modelStatus.textContent = "No models available.";
   }
+
+  updateImageSupport();
 }
 
 function setModelMenuOpen(open) {
@@ -452,20 +661,32 @@ async function sendMessage() {
     return;
   }
 
+  const imageDataUrls = attachments.map((attachment) => attachment.dataUrl);
+  const content = imageDataUrls.length
+    ? [
+        { type: "text", text },
+        ...imageDataUrls.map((url) => ({
+          type: "image_url",
+          image_url: { url },
+        })),
+      ]
+    : text;
+
   input.value = "";
   sendButton.classList.remove("composer__send--sent");
   void sendButton.offsetWidth;
   sendButton.classList.add("composer__send--sent");
 
-  appendMessage("user", text);
+  appendMessage("user", text, imageDataUrls);
   autoScroll = true;
   scrollToBottom();
 
-  const userEntry = conversation.addUser(text);
+  const userEntry = conversation.addUser(content);
+  clearAttachments();
   const version = conversation.version;
   const { messages, trimmed } = conversation.context(maxMessages);
   const estimatedInputTokens = estimateTokens(
-    messages.map((message) => message.content).join(""),
+    messages.map((message) => messageText(message)).join(""),
   );
   const requestModel = selectedModel || defaultModel;
   const requestBody = { messages };
@@ -643,6 +864,7 @@ function startNewChat() {
   conversation.clear();
   messageList.replaceChildren();
   contextNotice.hidden = true;
+  clearAttachments();
 
   metrics.inputTokens = 0;
   metrics.outputTokens = 0;
@@ -764,6 +986,57 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+imageButton.addEventListener("click", () => {
+  imageInput.click();
+});
+
+imageInput.addEventListener("change", async () => {
+  await addImageFiles(imageInput.files);
+  imageInput.value = "";
+});
+
+let dragDepth = 0;
+
+function hasFileDrag(event) {
+  return Array.from(event.dataTransfer?.types ?? []).includes("Files");
+}
+
+chatElement.addEventListener("dragenter", (event) => {
+  if (!hasFileDrag(event)) {
+    return;
+  }
+  event.preventDefault();
+  dragDepth += 1;
+  chatElement.classList.add("chat--dragover");
+});
+
+chatElement.addEventListener("dragover", (event) => {
+  if (!hasFileDrag(event)) {
+    return;
+  }
+  event.preventDefault();
+});
+
+chatElement.addEventListener("dragleave", (event) => {
+  if (!hasFileDrag(event)) {
+    return;
+  }
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) {
+    chatElement.classList.remove("chat--dragover");
+  }
+});
+
+chatElement.addEventListener("drop", async (event) => {
+  if (!hasFileDrag(event)) {
+    return;
+  }
+  event.preventDefault();
+  dragDepth = 0;
+  chatElement.classList.remove("chat--dragover");
+  await addImageFiles(event.dataTransfer.files);
+});
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (controller) {
@@ -792,6 +1065,7 @@ renderQueries();
 renderContext();
 setSidebarOpen(true);
 renderModelPicker();
+renderAttachments();
 loadConfig();
 loadModels();
 updateEmptyState();
