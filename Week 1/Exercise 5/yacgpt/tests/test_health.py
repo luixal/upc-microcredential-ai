@@ -19,7 +19,8 @@ def test_index_page_is_served() -> None:
 
     assert response.status_code == 200
     assert "YACGPT" in response.text
-    assert "It works" in response.text
+    assert 'id="messages"' in response.text
+    assert 'id="composer"' in response.text
 
 
 def test_static_assets_are_served() -> None:

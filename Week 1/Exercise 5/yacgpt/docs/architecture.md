@@ -6,30 +6,33 @@ YACGPT is a single FastAPI service that serves a static vanilla-JS frontend and
 an HTTP API. The API is the only component that talks to an OpenAI-compatible
 model server; the browser never sees the model server URL or its API key.
 
-Stage 01 covers the skeleton only: configuration, logging, `GET /health` and
-static file serving. No model server calls are made yet.
+Stage 02 adds the first end-to-end chat: the UI posts the latest user message to
+`POST /api/chat`, the API forwards it to the model server and returns the full
+assistant reply in one piece (no streaming yet).
 
 ## Structure
 
 ```
 app/
-  __init__.py      package marker
+  __init__.py      package marker and __version__
   config.py        Settings (pydantic-settings); the only env reader
-  main.py          create_app() factory, logging setup, static mount, /health
+  schemas.py       API models: ChatRequest, ChatResponse, ChatMessage
+  main.py          create_app(), logging, exception handler, routers, static mount
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
+  routers/
+    chat.py        POST /api/chat and the get_llm_client dependency
+  services/
+    llm_client.py  async httpx client for the model server, ModelServerError
 web/
-  index.html       placeholder page ("YACGPT" / "It works")
-  css/style.css    minimal styling
-  js/app.js        frontend entry point (empty in stage 01)
+  index.html       chat page: message list, textarea, send button
+  css/style.css    responsive chat layout
+  js/app.js        fetch /api/chat, textContent rendering, pending state
 tests/
   test_health.py   /health and static routes
   test_config.py   settings defaults, env overrides, secret handling
+  test_chat.py     chat endpoint against a mocked model server
 docs/              requirements, architecture, roadmap, stages
 ```
-
-`app/routers/` and `app/services/` from the requirements layout are introduced
-when the first API endpoints and model-server client appear (stage 02), to avoid
-empty modules now.
 
 ## Configuration
 
@@ -38,8 +41,9 @@ with an `lru_cache`d `get_settings()` accessor. Rules:
 
 - Only `app/config.py` reads the environment; the rest of the code depends on a
   `Settings` instance.
-- `create_app(settings: Settings | None = None)` accepts an explicit instance so
-  tests do not depend on the process environment.
+- `create_app(settings: Settings | None = None)` accepts an explicit instance and
+  registers it as the `get_settings` dependency override, so routers and the
+  client provider always see the settings the app was built with.
 - `MODELS_API_KEY` is a `pydantic.SecretStr`, so it never appears in logs or in
   `repr()` output.
 - An empty `DEFAULT_MODEL` is normalised to `None`; an empty `MODELS_API_KEY`
@@ -51,11 +55,49 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
 ## Request handling
 
 - `GET /health` → `{"status": "ok"}` (FR-7).
+- `POST /api/chat` (FR-1, FR-4):
+  1. Pydantic validates the body: `messages` non-empty, roles limited to
+     `system|user|assistant`, `content` a non-empty string (422 otherwise).
+  2. `model = body.model or DEFAULT_MODEL`; if neither is set the API returns
+     400 with a clear message.
+  3. `LLMClient` posts `{MODELS_API_URL}/chat/completions` with `stream: false`
+     and `Authorization: Bearer <key>` only when the key is non-empty, using
+     `REQUEST_TIMEOUT`.
+  4. Success returns `{"model": ..., "message": {"role": "assistant",
+     "content": ...}}`.
 - `/` → `web/` mounted with `StaticFiles(html=True)`, so `/` serves
   `web/index.html` and `/css/...`, `/js/...` are served as-is.
 
 The static mount is registered **after** the API routes so it can never shadow
 them.
+
+## Error mapping (FR-6)
+
+The service raises `ModelServerError(status_code, detail)`; an app-level
+exception handler turns it into `{"detail": "<message>"}`. Upstream headers,
+bodies and the API key are never logged or echoed back.
+
+| Condition | HTTP | `detail` |
+| --- | --- | --- |
+| No `model` and no `DEFAULT_MODEL` | 400 | No model specified: send 'model' or set DEFAULT_MODEL. |
+| Invalid request body | 422 | FastAPI validation errors |
+| Model server unreachable | 502 | Could not reach the model server. |
+| Timeout (`REQUEST_TIMEOUT`) | 504 | The model server took too long to respond. |
+| Upstream 401 / 403 | 502 | The model server rejected the credentials. |
+| Any other non-2xx | 502 | The model server returned an error (HTTP `<code>`). |
+| Malformed upstream body | 502 | The model server returned an unexpected response. |
+
+## Frontend behaviour
+
+- Message list, textarea and send button; Enter sends, Shift+Enter inserts a
+  newline.
+- The user message is shown immediately, followed by a "Thinking..." bubble
+  while the request is in flight.
+- The reply replaces the indicator; API errors are shown as a distinct error
+  bubble and the UI stays usable.
+- Textarea and button are disabled while a request is pending.
+- Message text is rendered with `textContent`, never `innerHTML` (XSS).
+- Stage 02 sends only the latest user message; conversation history is stage 04.
 
 ## Running the service
 
@@ -80,9 +122,19 @@ them.
 | `SecretStr` for the API key | NFR-2: secrets are never logged. |
 | `.env` optional in compose | `docker compose up --build` must work from a clean checkout. |
 
+## Stage 02 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| `LLMClient` provided by `Depends(get_llm_client)` | Tests swap in an `httpx.MockTransport` without touching global state. |
+| `httpx.AsyncClient` created per request | No shared client lifecycle to manage yet; revisit when streaming needs long-lived connections (stage 03). |
+| Service raises `ModelServerError(status, detail)` | HTTP calls and error translation stay out of the route handler. |
+| App-level exception handler | Uniform `{"detail": ...}` responses without `try/except` in every route. |
+| Explicit `stream: false` | Stage 02 is non-streaming by design; stage 03 flips it. |
+| UI sends only the latest message | Matches stage scope; history is added in stage 04. |
+
 ## Planned changes
 
-- Stage 02: `app/routers/chat.py` + `app/services/models.py` (httpx client to
-  `MODELS_API_URL`), `POST /api/chat`.
-- Stage 03: Server-Sent Events streaming end to end.
-- Stage 05: `GET /api/models` proxy and `DEFAULT_MODEL` wired into the UI.
+- Stage 03: Server-Sent Events streaming end to end (API and UI).
+- Stage 04: the UI keeps and sends the conversation history.
+- Stage 05: `GET /api/models` proxy and `DEFAULT_MODEL` wired into a UI selector.

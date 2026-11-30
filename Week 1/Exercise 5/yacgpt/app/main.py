@@ -3,11 +3,14 @@
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.config import Settings, get_settings
+from app.routers import chat
+from app.services.llm_client import ModelServerError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -32,10 +35,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="YACGPT", version=__version__)
 
+    # Make the injected settings the ones the routers and dependencies receive.
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    @app.exception_handler(ModelServerError)
+    async def model_server_error_handler(
+        request: Request, exc: ModelServerError
+    ) -> JSONResponse:
+        """Translate model server failures into ``{"detail": ...}`` responses."""
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
     @app.get("/health")
     async def health() -> dict[str, str]:
         """Report that the service is up (FR-7)."""
         return {"status": "ok"}
+
+    app.include_router(chat.router)
 
     # Mounted last so it cannot shadow API routes.
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

@@ -4,9 +4,9 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 01):** the service
-starts, exposes `GET /health`, serves the placeholder page and runs in Docker.
-Chat functionality arrives in later stages.
+The project is built stage by stage. **Current state (stage 02):** the UI sends a
+message to `POST /api/chat`, the API forwards it to the model server and the full
+reply is displayed. Streaming arrives in stage 03.
 
 ## Requirements
 
@@ -41,6 +41,30 @@ curl http://localhost:8000/health   # {"status":"ok"}
 ```
 
 Then open <http://localhost:8000/>.
+
+For the UI to work, set `DEFAULT_MODEL` in `.env` to a model the server exposes
+(or send `model` explicitly to the API). The UI sends only the latest message
+until conversation history lands in stage 04.
+
+## Chat API
+
+```bash
+curl -X POST http://localhost:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<model>","messages":[{"role":"user","content":"Say hi"}]}'
+```
+
+`model` is optional when `DEFAULT_MODEL` is set. A successful response looks
+like:
+
+```json
+{"model": "llama3", "message": {"role": "assistant", "content": "Hi!"}}
+```
+
+Errors are returned as `{"detail": "..."}`: `400` when no model is available,
+`422` for an invalid body, `502` when the model server is unreachable, rejects
+the credentials or fails, and `504` on timeout. The API key is never included in
+error messages or logs.
 
 ## Tests
 
@@ -97,7 +121,7 @@ Everything is configured through environment variables, read only in
 ## Project layout
 
 ```
-app/        FastAPI backend (main.py, config.py, routers/, services/)
+app/        FastAPI backend (main.py, config.py, schemas.py, routers/, services/)
 web/        index.html, css/, js/ (static frontend)
 tests/      pytest tests
 docs/       requirements, architecture, roadmap, stages/

@@ -7,11 +7,24 @@
     <link rel="stylesheet" href="/css/style.css" />
   </head>
   <body>
-    <main class="container">
-      <h1>YACGPT</h1>
-      <p class="status">It works.</p>
-      <p class="hint">The chat interface arrives in a later stage.</p>
-    </main>
+    <div class="app">
+      <header class="app__header">
+        <h1>YACGPT</h1>
+      </header>
+      <main class="chat">
+        <ul class="messages" id="messages" aria-live="polite"></ul>
+        <form class="composer" id="composer">
+          <textarea
+            id="message-input"
+            class="composer__input"
+            rows="1"
+            placeholder="Type a message and press Enter"
+            aria-label="Message"
+          ></textarea>
+          <button type="submit" id="send-button" class="composer__send">Send</button>
+        </form>
+      </main>
+    </div>
     <script src="/js/app.js"></script>
   </body>
 </html>
