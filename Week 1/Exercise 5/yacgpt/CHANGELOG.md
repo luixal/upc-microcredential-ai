@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-11-30
+
+Multimodal input: image attachments and vision-aware model selection.
+
+### Added
+
+- Image attachments: pick them with the picture button at the left of the
+  composer or drop files onto the chat. Up to four images are sent as OpenAI
+  `image_url` content parts and shown as thumbnails in the user message.
+- `GET /api/models` now reports `supports_images` (best effort via Ollama's
+  `/api/show`); the picture button is disabled for models without vision.
+- Multimodal message schema; `MAX_MESSAGE_CHARS` applies to text parts only and
+  base64 payloads are redacted in the sidebar request log.
+
 ## [0.1.0] - 2026-11-30
 
 Stages 04 and 05: conversation context, details sidebar and model selection.
