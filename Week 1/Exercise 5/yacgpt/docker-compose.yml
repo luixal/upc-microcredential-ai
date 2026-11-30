@@ -1,0 +1,15 @@
+services:
+  yacgpt:
+    build: .
+    image: yacgpt:latest
+    env_file:
+      # Optional: the app also starts with its built-in defaults.
+      - path: .env
+        required: false
+    ports:
+      # HOST/PORT inside the container are set by .env; the mapping uses PORT too.
+      - "${PORT:-8000}:${PORT:-8000}"
+    extra_hosts:
+      # Lets the container reach an Ollama server running on the Docker host.
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -1,0 +1,111 @@
+# YACGPT
+
+Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
+sits between the web UI and any OpenAI-compatible model server (Ollama by
+default).
+
+The project is built stage by stage. **Current state (stage 01):** the service
+starts, exposes `GET /health`, serves the placeholder page and runs in Docker.
+Chat functionality arrives in later stages.
+
+## Requirements
+
+- Python 3.12+ (the Docker image uses `python:3.12-slim`)
+- Docker with Compose v2 (optional, for the container workflow)
+
+## Local development
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env
+```
+
+Run the server with the values from `.env` (`HOST`, `PORT`, `LOG_LEVEL`):
+
+```bash
+python -m app
+```
+
+Or, for auto-reload during development (uvicorn defaults to `127.0.0.1:8000`):
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Verify it works:
+
+```bash
+curl http://localhost:8000/health   # {"status":"ok"}
+```
+
+Then open <http://localhost:8000/>.
+
+## Tests
+
+```bash
+pytest
+```
+
+## Docker
+
+```bash
+cp .env.example .env   # optional: the app also runs with built-in defaults
+docker compose up --build
+```
+
+The published port follows `PORT` from `.env` (default `8000`). The image runs
+uvicorn as the non-root user `yacgpt`.
+
+> **Troubleshooting:** if the container logs look healthy but the browser shows
+> nothing, check that `PORT` is not a port browsers block. Chrome and Firefox
+> refuse a list of "unsafe" ports (e.g. `6666`, `6000`, `10080`) with
+> `ERR_UNSAFE_PORT` before any request reaches Docker. Use a port such as `8000`
+> or `8888`. Also make sure `docker compose config` shows the same port on both
+> sides of the mapping.
+
+### Connecting to Ollama running on the host
+
+When the app runs in Docker, `localhost` inside the container is the container
+itself. Point it at the host from `.env`:
+
+```dotenv
+MODELS_API_URL=http://host.docker.internal:11434/v1
+```
+
+`docker-compose.yml` already maps `host.docker.internal` to the Docker host via
+`extra_hosts`, so this works on Linux, macOS and Windows.
+
+## Configuration
+
+Everything is configured through environment variables, read only in
+`app/config.py` and documented in `.env.example`.
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `MODELS_API_URL` | Base URL of the OpenAI-compatible server | `http://localhost:11434/v1` |
+| `MODELS_API_KEY` | API key for that server (may be empty for Ollama) | _(empty)_ |
+| `DEFAULT_MODEL` | Model preselected in the UI | _(none)_ |
+| `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
+| `HOST` | Interface to listen on | `0.0.0.0` |
+| `PORT` | Port to listen on | `8000` |
+| `LOG_LEVEL` | Logging level | `info` |
+
+`.env` is git-ignored; never commit real credentials.
+
+## Project layout
+
+```
+app/        FastAPI backend (main.py, config.py, routers/, services/)
+web/        index.html, css/, js/ (static frontend)
+tests/      pytest tests
+docs/       requirements, architecture, roadmap, stages/
+```
+
+## Documentation
+
+- `docs/requirements.md` – functional and non-functional requirements
+- `docs/architecture.md` – structure and design decisions
+- `docs/roadmap.md` – stage list and status
+- `docs/stages/` – detailed scope per stage

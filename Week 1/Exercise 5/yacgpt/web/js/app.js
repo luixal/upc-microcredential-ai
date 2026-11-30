@@ -1,0 +1,1 @@
+// YACGPT frontend entry point. Chat behaviour is added in a later stage.
