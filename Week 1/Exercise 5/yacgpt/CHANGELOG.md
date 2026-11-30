@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-30
+
+Markdown rendering for assistant replies.
+
+### Added
+
+- Markdown rendering for assistant replies: headings, lists, tables, quotes,
+  links and fenced code blocks with a copy button. The renderer is
+  dependency-free, escapes raw HTML, restricts links to `http(s)`/`mailto`, and
+  coalesces streaming re-renders with `requestAnimationFrame`.
+
 ## [1.0.0] - 2026-11-30
 
 Multimodal input: image attachments and vision-aware model selection.
