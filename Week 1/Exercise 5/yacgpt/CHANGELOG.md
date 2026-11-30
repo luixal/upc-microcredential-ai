@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.3] - 2026-11-30
+
+Stage 03: streaming replies and a stop button.
+
+### Added
+
+- Stage 03: `POST /api/chat/stream` relays the model server's Server-Sent
+  Events as `delta` / `done` / `error` events with no buffering headers.
+- Streaming client in `LLMClient` (`open_chat_stream`, `ChatStream`) that
+  ignores keep-alives and empty deltas and closes the upstream request when the
+  browser disconnects.
+- UI streams replies with `fetch` + `ReadableStream`, auto-scrolls unless the
+  user scrolled up, and turns the send button into **Stop** while generating.
+
 ## [0.0.2] - 2026-11-30
 
 Stage 02: basic chat, no streaming.

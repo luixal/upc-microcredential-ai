@@ -4,9 +4,9 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 02):** the UI sends a
-message to `POST /api/chat`, the API forwards it to the model server and the full
-reply is displayed. Streaming arrives in stage 03.
+The project is built stage by stage. **Current state (stage 03):** replies stream
+token by token over Server-Sent Events and the UI can stop an in-flight reply.
+Conversation history arrives in stage 04.
 
 ## Requirements
 
@@ -65,6 +65,31 @@ Errors are returned as `{"detail": "..."}`: `400` when no model is available,
 `422` for an invalid body, `502` when the model server is unreachable, rejects
 the credentials or fails, and `504` on timeout. The API key is never included in
 error messages or logs.
+
+### Streaming
+
+```bash
+curl -N -X POST http://localhost:8000/api/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<model>","messages":[{"role":"user","content":"Count from 1 to 20"}]}'
+```
+
+The response is `text/event-stream`; each event is one JSON object on a `data:`
+line:
+
+```
+data: {"type": "delta", "content": "1, "}
+
+data: {"type": "delta", "content": "2, "}
+
+data: {"type": "done"}
+```
+
+If something fails after the stream has started, the last event is
+`{"type": "error", "detail": "..."}`. Failures before it starts (no model,
+unreachable server, upstream 401/403/5xx) still use the JSON statuses above.
+In the browser the Send button becomes **Stop** while a reply is streaming;
+stopping aborts the request and keeps the partial text.
 
 ## Tests
 

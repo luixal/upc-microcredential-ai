@@ -10,7 +10,21 @@ const ROLE_LABELS = {
   error: "Error",
 };
 
-let isPending = false;
+const EVENT_SEPARATOR = /\r?\n\r?\n/;
+const AUTO_SCROLL_THRESHOLD = 48;
+
+let controller = null;
+let autoScroll = true;
+
+function isNearBottom() {
+  const distance =
+    messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight;
+  return distance <= AUTO_SCROLL_THRESHOLD;
+}
+
+function scrollToBottom() {
+  messageList.scrollTop = messageList.scrollHeight;
+}
 
 function appendMessage(kind, text) {
   const item = document.createElement("li");
@@ -27,15 +41,16 @@ function appendMessage(kind, text) {
 
   item.append(role, body);
   messageList.append(item);
-  item.scrollIntoView({ block: "end", behavior: "smooth" });
+  if (autoScroll) {
+    scrollToBottom();
+  }
   return item;
 }
 
-function setPending(pending) {
-  isPending = pending;
-  input.disabled = pending;
-  sendButton.disabled = pending;
-  sendButton.textContent = pending ? "Sending..." : "Send";
+function setStreaming(streaming) {
+  input.disabled = streaming;
+  sendButton.textContent = streaming ? "Stop" : "Send";
+  sendButton.classList.toggle("composer__send--stop", streaming);
 }
 
 function errorMessage(data, status) {
@@ -45,49 +60,149 @@ function errorMessage(data, status) {
   return `Request failed (HTTP ${status}).`;
 }
 
+function takeEvent(buffer) {
+  const match = buffer.match(EVENT_SEPARATOR);
+  if (!match) {
+    return null;
+  }
+  return {
+    raw: buffer.slice(0, match.index),
+    rest: buffer.slice(match.index + match[0].length),
+  };
+}
+
+function parseEvent(raw) {
+  const data = raw
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice("data:".length).replace(/^ /, ""))
+    .join("\n");
+  if (!data) {
+    return null;
+  }
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
+}
+
 async function sendMessage() {
   const text = input.value.trim();
-  if (!text || isPending) {
+  if (!text || controller) {
     return;
   }
 
   input.value = "";
   appendMessage("user", text);
-  const thinking = appendMessage("thinking", "Thinking...");
-  setPending(true);
+  autoScroll = true;
+  scrollToBottom();
+
+  const bubble = appendMessage("assistant", "Thinking...");
+  bubble.classList.add("message--thinking");
+  const textNode = bubble.querySelector(".message__text");
+
+  let started = false;
+  let stopped = false;
+
+  controller = new AbortController();
+  setStreaming(true);
 
   try {
-    const response = await fetch("/api/chat", {
+    const response = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      // Stage 02 sends only the latest message; history arrives in stage 04.
+      // Stage 03 still sends only the latest message; history is stage 04.
       body: JSON.stringify({ messages: [{ role: "user", content: text }] }),
+      signal: controller.signal,
     });
 
-    const data = await response.json().catch(() => null);
     if (!response.ok) {
+      const data = await response.json().catch(() => null);
       throw new Error(errorMessage(data, response.status));
     }
-
-    const reply = data?.message?.content;
-    if (typeof reply !== "string") {
-      throw new Error("The server returned an unexpected response.");
+    if (!response.body) {
+      throw new Error("Streaming is not supported by this browser.");
     }
 
-    thinking.remove();
-    appendMessage("assistant", reply);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finished = false;
+
+    try {
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+
+        let event = takeEvent(buffer);
+        while (event) {
+          buffer = event.rest;
+          const payload = parseEvent(event.raw);
+
+          if (payload && payload.type === "delta" && typeof payload.content === "string") {
+            if (!started) {
+              started = true;
+              bubble.classList.remove("message--thinking");
+              textNode.textContent = "";
+            }
+            textNode.textContent += payload.content;
+            if (autoScroll) {
+              scrollToBottom();
+            }
+          } else if (payload && payload.type === "error") {
+            throw new Error(payload.detail || "The reply failed.");
+          } else if (payload && payload.type === "done") {
+            finished = true;
+            break;
+          }
+
+          event = takeEvent(buffer);
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+
+    if (!started) {
+      bubble.remove();
+    }
   } catch (error) {
-    thinking.remove();
-    const reason = error instanceof Error ? error.message : "Something went wrong.";
-    appendMessage("error", reason);
+    if (error.name === "AbortError") {
+      stopped = true;
+    } else {
+      if (!started) {
+        bubble.remove();
+      }
+      appendMessage(
+        "error",
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    }
   } finally {
-    setPending(false);
+    controller = null;
+    setStreaming(false);
+    if (stopped && !started) {
+      bubble.remove();
+    }
     input.focus();
   }
 }
 
+messageList.addEventListener("scroll", () => {
+  autoScroll = isNearBottom();
+});
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (controller) {
+    // The send button acts as Stop while a reply is streaming.
+    controller.abort();
+    return;
+  }
   sendMessage();
 });
 

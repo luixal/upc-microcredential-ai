@@ -143,6 +143,10 @@ body {
   cursor: not-allowed;
 }
 
+.composer__send--stop {
+  background: #b3261e;
+}
+
 @media (max-width: 40rem) {
   .app {
     height: 100dvh;

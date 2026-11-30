@@ -8,7 +8,9 @@ model server; the browser never sees the model server URL or its API key.
 
 Stage 02 adds the first end-to-end chat: the UI posts the latest user message to
 `POST /api/chat`, the API forwards it to the model server and returns the full
-assistant reply in one piece (no streaming yet).
+assistant reply in one piece. Stage 03 adds the same flow as a stream:
+`POST /api/chat/stream` relays the model server's SSE output to the browser and
+lets the user stop generation.
 
 ## Structure
 
@@ -20,17 +22,18 @@ app/
   main.py          create_app(), logging, exception handler, routers, static mount
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
   routers/
-    chat.py        POST /api/chat and the get_llm_client dependency
+    chat.py        POST /api/chat and /api/chat/stream, SSE encoding
   services/
-    llm_client.py  async httpx client for the model server, ModelServerError
+    llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
 web/
-  index.html       chat page: message list, textarea, send button
+  index.html       chat page: message list, textarea, send/stop button
   css/style.css    responsive chat layout
-  js/app.js        fetch /api/chat, textContent rendering, pending state
+  js/app.js        streaming fetch reader, incremental rendering, Stop button
 tests/
   test_health.py   /health and static routes
   test_config.py   settings defaults, env overrides, secret handling
   test_chat.py     chat endpoint against a mocked model server
+  test_stream.py   streaming endpoint, SSE parsing and error events
 docs/              requirements, architecture, roadmap, stages
 ```
 
@@ -65,6 +68,20 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
      `REQUEST_TIMEOUT`.
   4. Success returns `{"model": ..., "message": {"role": "assistant",
      "content": ...}}`.
+- `POST /api/chat/stream` (FR-2, NFR-4): same body and validation as
+  `/api/chat`, then:
+  1. `LLMClient.open_chat_stream()` connects to the model server with
+     `stream: true` and checks the upstream status **before** the response
+     starts, so connection/HTTP failures are still JSON errors.
+  2. The router returns a `StreamingResponse` (`text/event-stream`) with
+     `Cache-Control: no-cache` and `X-Accel-Buffering: no`.
+  3. Upstream `data:` lines are parsed incrementally; keep-alive comments,
+     blank lines and empty deltas are ignored, and `data: [DONE]` ends the
+     stream.
+  4. Each text delta is forwarded as an SSE event (see below).
+  5. When the browser disconnects, the response generator is closed and
+     `ChatStream.aclose()` closes the upstream response and HTTP client, so the
+     model server stops generating.
 - `/` → `web/` mounted with `StaticFiles(html=True)`, so `/` serves
   `web/index.html` and `/css/...`, `/js/...` are served as-is.
 
@@ -87,17 +104,39 @@ bodies and the API key are never logged or echoed back.
 | Any other non-2xx | 502 | The model server returned an error (HTTP `<code>`). |
 | Malformed upstream body | 502 | The model server returned an unexpected response. |
 
+Once `/api/chat/stream` has started the response, the status code is already
+`200`; failures from that point (timeout, lost connection, malformed chunk) are
+sent as a final `error` event instead.
+
+## SSE event format (browser-facing)
+
+Every event is one JSON object on a `data:` line, followed by a blank line:
+
+| Event | Meaning |
+| --- | --- |
+| `{"type": "delta", "content": "text"}` | A text chunk to append |
+| `{"type": "done"}` | The model finished normally |
+| `{"type": "error", "detail": "message"}` | Failure after the stream started |
+
 ## Frontend behaviour
 
 - Message list, textarea and send button; Enter sends, Shift+Enter inserts a
   newline.
 - The user message is shown immediately, followed by a "Thinking..." bubble
-  while the request is in flight.
-- The reply replaces the indicator; API errors are shown as a distinct error
-  bubble and the UI stays usable.
+  until the first delta arrives.
+- Replies are read with `fetch` + `response.body.getReader()` (not
+  `EventSource`, which only supports GET). SSE events are parsed incrementally
+  so events split across chunks still work, and deltas are appended to the
+  assistant bubble.
+- While streaming, the send button becomes **Stop**; it aborts the request with
+  `AbortController` and keeps the partial reply on screen.
+- The list auto-scrolls while streaming unless the user has scrolled up.
+- API errors (JSON before the stream, `error` events during it) are shown as a
+  distinct error bubble and the UI stays usable.
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
-- Stage 02 sends only the latest user message; conversation history is stage 04.
+- Stage 03 still sends only the latest user message; conversation history is
+  stage 04.
 
 ## Running the service
 
@@ -133,8 +172,19 @@ bodies and the API key are never logged or echoed back.
 | Explicit `stream: false` | Stage 02 is non-streaming by design; stage 03 flips it. |
 | UI sends only the latest message | Matches stage scope; history is added in stage 04. |
 
+## Stage 03 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| `open_chat_stream()` connects before returning | The upstream status is known before the SSE response starts, so pre-stream failures keep their JSON status codes. |
+| `ChatStream` owns the httpx client and response | The stream must stay open across the response and be closed on disconnect. |
+| `stream_events()` closes the stream in `finally` | Cancellation (browser Stop or disconnect) releases the upstream request so generation stops. |
+| Parsing helpers (`sse_payload`, `delta_from_payload`) | Small, unit-tested functions; they ignore comments, blanks and empty deltas. |
+| `[DONE]` ends the iteration | Matches the OpenAI streaming protocol and prevents forwarding trailing chunks. |
+| SSE encoding in the router | Keeps the browser-facing format next to the endpoint that emits it. |
+| Manual SSE parsing in JS | `EventSource` cannot POST; the reader also handles events split across chunks. |
+
 ## Planned changes
 
-- Stage 03: Server-Sent Events streaming end to end (API and UI).
 - Stage 04: the UI keeps and sends the conversation history.
 - Stage 05: `GET /api/models` proxy and `DEFAULT_MODEL` wired into a UI selector.
