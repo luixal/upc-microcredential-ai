@@ -2,7 +2,61 @@
   "$schema": "https://opencode.ai/config.json",
   "permissions": [
     { "action": "edit", "resource": "*", "effect": "allow" },
+
     { "action": "shell", "resource": "*", "effect": "ask" },
-    { "action": "shell", "resource": "rm -rf *", "effect": "deny" }
+
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch *", "effect": "allow" },
+    { "action": "shell", "resource": "git add *", "effect": "allow" },
+    { "action": "shell", "resource": "git commit *", "effect": "allow" },
+    { "action": "shell", "resource": "git tag *", "effect": "allow" },
+    { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+    { "action": "shell", "resource": "git describe *", "effect": "allow" },
+    { "action": "shell", "resource": "git check-ignore *", "effect": "allow" },
+    { "action": "shell", "resource": "git ls-remote *", "effect": "allow" },
+
+    { "action": "shell", "resource": "pytest *", "effect": "allow" },
+    { "action": "shell", "resource": ".venv/bin/pytest *", "effect": "allow" },
+    { "action": "shell", "resource": "source .venv/bin/activate", "effect": "allow" },
+    { "action": "shell", "resource": "python -m app *", "effect": "allow" },
+    { "action": "shell", "resource": ".venv/bin/python -m app *", "effect": "allow" },
+    { "action": "shell", "resource": ".venv/bin/python -m pytest *", "effect": "allow" },
+    { "action": "shell", "resource": "uvicorn *", "effect": "allow" },
+    { "action": "shell", "resource": ".venv/bin/uvicorn *", "effect": "allow" },
+    { "action": "shell", "resource": "node --check *", "effect": "allow" },
+    { "action": "shell", "resource": "python -m json.tool *", "effect": "allow" },
+    { "action": "shell", "resource": "python3 -m json.tool *", "effect": "allow" },
+
+    { "action": "shell", "resource": "ls *", "effect": "allow" },
+    { "action": "shell", "resource": "cat *", "effect": "allow" },
+    { "action": "shell", "resource": "head *", "effect": "allow" },
+    { "action": "shell", "resource": "tail *", "effect": "allow" },
+    { "action": "shell", "resource": "grep *", "effect": "allow" },
+    { "action": "shell", "resource": "rg *", "effect": "allow" },
+    { "action": "shell", "resource": "find *", "effect": "allow" },
+    { "action": "shell", "resource": "wc *", "effect": "allow" },
+    { "action": "shell", "resource": "tree *", "effect": "allow" },
+    { "action": "shell", "resource": "file *", "effect": "allow" },
+    { "action": "shell", "resource": "pwd", "effect": "allow" },
+    { "action": "shell", "resource": "which *", "effect": "allow" },
+    { "action": "shell", "resource": "ps *", "effect": "allow" },
+    { "action": "shell", "resource": "ss *", "effect": "allow" },
+    { "action": "shell", "resource": "pgrep *", "effect": "allow" },
+
+    { "action": "shell", "resource": "docker ps *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose ps *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose logs *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose build *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose config *", "effect": "allow" },
+    { "action": "shell", "resource": "docker build *", "effect": "allow" },
+    { "action": "shell", "resource": "docker inspect *", "effect": "allow" },
+
+    { "action": "shell", "resource": "rm *", "effect": "deny" },
+    { "action": "shell", "resource": "sudo *", "effect": "deny" },
+    { "action": "shell", "resource": "dd *", "effect": "deny" },
+    { "action": "shell", "resource": "git push *", "effect": "ask" }
   ]
 }
