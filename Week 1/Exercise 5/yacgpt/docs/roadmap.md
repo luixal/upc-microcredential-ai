@@ -12,7 +12,7 @@ Status values: `todo` | `in progress` | `done`
 | 03 | Streaming | SSE streaming from API to UI, token-by-token rendering, stop button | FR-2, NFR-4 | done |
 | 04 | Conversation context | UI keeps the history of the current chat and sends it with each request; "New chat" button | FR-3 | done |
 | 05 | Model selection | `GET /api/models` proxied from the model server; model dropdown in the UI; `DEFAULT_MODEL` env var | FR-5 | done |
-| 06 | UI polish | Markdown and code block rendering, responsive layout, loading and error states | NFR-5 | todo |
+| 06 | UI polish | Markdown and code block rendering, responsive layout, loading and error states | NFR-5 | done |
 | 07 | Hardening | Better error messages, timeouts, logging, README with deployment instructions | NFR-2, NFR-5 | todo |
 
 ## Ideas for later (not scheduled)

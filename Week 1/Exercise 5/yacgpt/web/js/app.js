@@ -84,8 +84,8 @@ function appendMessage(kind, text, images = []) {
   role.className = "message__role";
   role.textContent = ROLE_LABELS[kind] ?? "";
 
-  // textContent only: message text is never interpreted as HTML.
-  const body = document.createElement("p");
+  // textContent only for plain messages: text is never interpreted as HTML.
+  const body = document.createElement("div");
   body.className = "message__text";
   body.textContent = text;
 
@@ -648,6 +648,55 @@ async function loadConfig() {
   }
 }
 
+let markdownFrame = null;
+
+function scheduleMarkdownRender(element, text) {
+  if (markdownFrame !== null) {
+    cancelAnimationFrame(markdownFrame);
+  }
+  markdownFrame = requestAnimationFrame(() => {
+    markdownFrame = null;
+    element.innerHTML = renderMarkdown(text);
+    if (autoScroll) {
+      scrollToBottom();
+    }
+  });
+}
+
+function fallbackCopy(text) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.append(textarea);
+  textarea.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  textarea.remove();
+  return copied;
+}
+
+async function copyToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Some contexts deny the async API; try the legacy path below.
+    }
+  }
+  try {
+    return fallbackCopy(text);
+  } catch {
+    return false;
+  }
+}
+
 async function sendMessage() {
   const text = input.value.trim();
   if (!text || controller) {
@@ -755,13 +804,11 @@ async function sendMessage() {
             if (!started) {
               started = true;
               bubble.classList.remove("message--thinking");
+              textNode.classList.add("message__text--markdown");
               textNode.textContent = "";
             }
             partial += payload.content;
-            textNode.textContent = partial;
-            if (autoScroll) {
-              scrollToBottom();
-            }
+            scheduleMarkdownRender(textNode, partial);
           } else if (payload && payload.type === "usage") {
             const inputTokens = Number(payload.prompt_tokens);
             const outputTokens = Number(payload.completion_tokens);
@@ -797,6 +844,14 @@ async function sendMessage() {
     }
   } finally {
     const elapsedMs = performance.now() - startedAt;
+
+    if (markdownFrame !== null) {
+      cancelAnimationFrame(markdownFrame);
+      markdownFrame = null;
+    }
+    if (started) {
+      textNode.innerHTML = renderMarkdown(partial);
+    }
 
     if (controller === current) {
       controller = null;
@@ -899,6 +954,29 @@ function setSidebarWidth(width) {
 
 messageList.addEventListener("scroll", () => {
   autoScroll = isNearBottom();
+});
+
+messageList.addEventListener("click", async (event) => {
+  const button = event.target.closest(".code-block__copy");
+  if (!button) {
+    return;
+  }
+  const code = button.closest(".code-block")?.querySelector("code");
+  if (!code) {
+    return;
+  }
+  try {
+    const copied = await copyToClipboard(code.textContent);
+    if (!copied) {
+      return;
+    }
+    button.textContent = "Copied";
+    setTimeout(() => {
+      button.textContent = "Copy";
+    }, 1500);
+  } catch {
+    // Clipboard access may be unavailable; leave the label unchanged.
+  }
 });
 
 newChatButton.addEventListener("click", startNewChat);

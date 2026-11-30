@@ -38,6 +38,7 @@ web/
   img/logo-full.svg  full logo shown in the empty state
   css/style.css    responsive chat layout
   js/conversation.js  in-memory history and context trimming
+  js/markdown.js   dependency-free Markdown renderer for assistant replies
   js/app.js        streaming renderer, details sidebar, metrics, Stop button
 tests/
   test_health.py   /health and static routes
@@ -182,6 +183,11 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - API errors are shown as a distinct error bubble and the UI stays usable.
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
+- Assistant replies are rendered as Markdown by a dependency-free renderer
+  (`web/js/markdown.js`): headings, lists, tables, quotes, links and fenced code
+  blocks with a copy button. Raw HTML is escaped and links are restricted to
+  `http(s)`/`mailto`. Re-rendering during streaming is coalesced with
+  `requestAnimationFrame`; the history keeps the raw Markdown.
 - The **details** sidebar can be hidden with its header button and resized by
   dragging its edge (or with the arrow keys when the separator is focused). It
   keeps the cumulative input/output token counters and the context summary

@@ -4,16 +4,34 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 05):** the composer
+The project is built stage by stage. **Current state (stage 06):** the composer
 has a model picker fed by the model server's catalogue, the UI keeps the
-conversation in memory and sends the whole history with every request, and a
-details sidebar shows token counters and the request log. Markdown rendering
-arrives in stage 06.
+conversation in memory and sends the whole history with every request, a details
+sidebar shows token counters and the request/response log, images can be
+attached, and assistant replies are rendered as Markdown.
 
 ## Requirements
 
 - Python 3.12+ (the Docker image uses `python:3.12-slim`)
 - Docker with Compose v2 (optional, for the container workflow)
+
+## Quickstart with Docker
+
+```bash
+cp .env.example .env   # optional: the app also runs with built-in defaults
+docker compose up --build
+```
+
+The published port follows `PORT` from `.env` (default `8000`). The image runs
+uvicorn as the non-root user `yacgpt`.
+
+> **Troubleshooting:** if the container logs look healthy but the browser shows
+> nothing, check that `PORT` is not a port browsers block. Chrome and Firefox
+> refuse a list of "unsafe" ports (e.g. `6666`, `6000`, `10080`) with
+> `ERR_UNSAFE_PORT` before any request reaches Docker. Use a port such as `8000`
+> or `8888`. Also make sure `docker compose config` shows the same port on both
+> sides of the mapping.
+
 
 ## Local development
 
@@ -137,6 +155,13 @@ reports that the selected model has no `vision` capability, the image button is
 disabled; when capabilities cannot be determined it stays enabled and the model
 server decides. `MAX_MESSAGE_CHARS` applies to text parts only.
 
+### Markdown
+
+Assistant replies are rendered as Markdown: headings, lists, tables, quotes,
+links and fenced code blocks (with a copy button). The renderer is
+dependency-free, escapes raw HTML and only links `http(s)`/`mailto` URLs, so the
+model cannot inject markup. User messages stay plain text.
+
 The **details** sidebar can be collapsed and resized. It keeps the cumulative
 input/output token counters and the context summary (message count and
 character size) fixed at the top, with a scrolling log of the chat traffic
@@ -152,23 +177,6 @@ reports usage and are marked `~` when estimated.
 ```bash
 pytest
 ```
-
-## Docker
-
-```bash
-cp .env.example .env   # optional: the app also runs with built-in defaults
-docker compose up --build
-```
-
-The published port follows `PORT` from `.env` (default `8000`). The image runs
-uvicorn as the non-root user `yacgpt`.
-
-> **Troubleshooting:** if the container logs look healthy but the browser shows
-> nothing, check that `PORT` is not a port browsers block. Chrome and Firefox
-> refuse a list of "unsafe" ports (e.g. `6666`, `6000`, `10080`) with
-> `ERR_UNSAFE_PORT` before any request reaches Docker. Use a port such as `8000`
-> or `8888`. Also make sure `docker compose config` shows the same port on both
-> sides of the mapping.
 
 ### Connecting to Ollama running on the host
 
