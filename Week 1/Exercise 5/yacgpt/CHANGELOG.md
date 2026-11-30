@@ -28,6 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sidebar blended into it, brand mark/favicon and full logo in the empty state,
   icon-only send button that is white while the composer is empty, and a short
   send animation.
+- Stage 05: `GET /api/models` proxy with best-effort running flags from Ollama's
+  `/api/ps`, and a model picker inside the composer showing `DEFAULT_MODEL`,
+  keeping the selection for the conversation and marking loaded models with a
+  green dot.
+- Each assistant reply now shows the model that generated it, after its token
+  counts and response time.
+- The query log shows the request and the response JSON side by side (normalized
+  status, model, message, usage and duration), both syntax highlighted.
+- The model catalogue is refreshed after each reply so the running indicators
+  stay current.
 
 ## [0.0.3] - 2026-11-30
 

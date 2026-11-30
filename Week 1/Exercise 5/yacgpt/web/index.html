@@ -50,13 +50,53 @@
             Older messages are no longer included in the context.
           </p>
           <form class="composer" id="composer">
-            <textarea
-              id="message-input"
-              class="composer__input"
-              rows="1"
-              placeholder="Type a message and press Enter"
-              aria-label="Message"
-            ></textarea>
+            <div class="composer__field">
+              <textarea
+                id="message-input"
+                class="composer__input"
+                rows="1"
+                placeholder="Type a message and press Enter"
+                aria-label="Message"
+              ></textarea>
+              <div class="model-picker" id="model-picker">
+                <button
+                  type="button"
+                  id="model-button"
+                  class="model-picker__button"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="model-menu"
+                  aria-label="Select model"
+                >
+                  <span class="model-picker__value" id="model-value">Model</span>
+                  <svg
+                    class="model-picker__chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div
+                  class="model-picker__menu"
+                  id="model-menu"
+                  role="listbox"
+                  aria-label="Available models"
+                  hidden
+                >
+                  <p class="model-picker__status" id="model-status">
+                    Loading models…
+                  </p>
+                  <div class="model-picker__options" id="model-options"></div>
+                </div>
+              </div>
+            </div>
             <button
               type="submit"
               id="send-button"

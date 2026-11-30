@@ -12,7 +12,8 @@ assistant reply in one piece. Stage 03 adds the same flow as a stream:
 `POST /api/chat/stream` relays the model server's SSE output to the browser and
 lets the user stop generation. Stage 04 makes the conversation stateful on the
 client: the UI keeps the history and sends it with every request, while the
-server stays stateless.
+server stays stateless. Stage 05 adds a model catalogue proxy and a picker in
+the composer, so each request names the selected model.
 
 ## Structure
 
@@ -23,9 +24,11 @@ app/
   schemas.py       API models: ChatRequest, ChatResponse, ChatMessage
   main.py          create_app(), logging, exception handler, routers, static mount
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
+  dependencies.py  shared FastAPI dependencies (get_llm_client)
   routers/
     chat.py        POST /api/chat and /api/chat/stream, SSE encoding, limits
-    config.py      GET /api/config (public limits only)
+    config.py      GET /api/config (public limits and default model)
+    models.py      GET /api/models (model catalogue proxy)
   services/
     llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
 web/
@@ -42,6 +45,7 @@ tests/
   test_config_api.py  GET /api/config and secret-free payload
   test_chat.py     chat endpoint against a mocked model server
   test_stream.py   streaming endpoint, SSE parsing and error events
+  test_models.py   GET /api/models proxy and best-effort running flags
 docs/              requirements, architecture, roadmap, stages
 ```
 
@@ -96,8 +100,13 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   5. When the browser disconnects, the response generator is closed and
      `ChatStream.aclose()` closes the upstream response and HTTP client, so the
      model server stops generating.
-- `GET /api/config` → `{"max_messages": ..., "max_message_chars": ...}`. Only
-  these public limits are returned; never URLs or credentials.
+- `GET /api/config` → `{"max_messages": ..., "max_message_chars": ...,
+  "default_model": ...}`. Only public settings are returned; never URLs or
+  credentials.
+- `GET /api/models` proxies `{MODELS_API_URL}/models` and returns
+  `{"models": [{"id": ..., "running": bool}]}`. Running flags are best effort:
+  when the base URL ends in `/v1`, Ollama's `/api/ps` is queried with a short
+  timeout; any failure just means no model is marked as running.
 - Limits: `validated_chat_request` runs after the Pydantic body validation and
   raises `422` with a readable `detail` when there are too many messages or one
   is too long. Both `/api/chat` and `/api/chat/stream` use it.
@@ -171,12 +180,20 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - The **details** sidebar can be hidden with its header button and resized by
   dragging its edge (or with the arrow keys when the separator is focused). It
   keeps the cumulative input/output token counters and the context summary
-  (message count and serialized size) fixed at the top; below, the chat requests
-  scroll newest first, each collapsible with syntax-highlighted JSON (the newest
-  starts open). Everything resets on **New chat**.
-- Each assistant reply shows `In`/`Out` tokens and its response time. Counts
-  come from the `usage` event when the server reports them; otherwise they are
-  estimated from text length and prefixed with `~`.
+  (message count and serialized size) fixed at the top; below, the chat traffic
+  scrolls newest first. Each entry is collapsible (the newest starts open) and
+  holds the request body plus, once the request finishes, a normalized response
+  JSON (`status`, `model`, `message`, `usage`, `duration_ms`, optional `error`),
+  both syntax highlighted. Everything resets on **New chat**.
+- A model picker inside the composer pill is fed by `GET /api/models`. It shows
+  `DEFAULT_MODEL` when the chat starts, keeps the last selection while the
+  conversation is in progress, resets to the default on **New chat**, and sends
+  the selected id as `model`. Models that Ollama reports as loaded get a green
+  dot; other servers show plain dots. The catalogue is refetched after every
+  reply (unless the menu is open) so the running dots stay current.
+- Each assistant reply shows `In`/`Out` tokens, its response time and the model
+  that generated it. Counts come from the `usage` event when the server reports
+  them; otherwise they are estimated from text length and prefixed with `~`.
 
 ## Running the service
 
@@ -239,7 +256,16 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Estimated counts marked with `~` | The UI never presents a heuristic as exact usage. |
 | Sidebar state kept in memory | No new storage or dependencies; it resets with the page like the chat. |
 
+## Stage 05 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Catalogue proxied by the API | The browser never needs the model server URL or key. |
+| Running flags via Ollama's `/api/ps` | Accurate on the default backend; ignored gracefully elsewhere. |
+| Custom listbox instead of `<select>` | Native options cannot render coloured running dots. |
+| `default_model` exposed in `GET /api/config` | The UI needs an initial value without hardcoding it. |
+| Selection kept per chat, reset on New chat | Matches the "default model when the conversation is empty" rule. |
+
 ## Planned changes
 
-- Stage 05: `GET /api/models` proxy and `DEFAULT_MODEL` wired into a UI selector.
 - Stage 06: Markdown/code rendering, responsive polish and error states.

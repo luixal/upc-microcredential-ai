@@ -17,6 +17,13 @@ const queriesEmpty = document.getElementById("queries-empty");
 const queryList = document.getElementById("query-list");
 const sidebarQueries = document.getElementById("sidebar-queries");
 
+const modelPicker = document.getElementById("model-picker");
+const modelButton = document.getElementById("model-button");
+const modelValue = document.getElementById("model-value");
+const modelMenu = document.getElementById("model-menu");
+const modelOptions = document.getElementById("model-options");
+const modelStatus = document.getElementById("model-status");
+
 const ROLE_LABELS = {
   user: "You",
   assistant: "YACGPT",
@@ -39,6 +46,12 @@ let controller = null;
 let autoScroll = true;
 let maxMessages = DEFAULT_MAX_MESSAGES;
 let maxMessageChars = DEFAULT_MAX_MESSAGE_CHARS;
+let availableModels = [];
+let defaultModel = null;
+let selectedModel = null;
+let modelsLoaded = false;
+let modelsError = false;
+let modelsLoading = false;
 
 function isNearBottom() {
   const distance =
@@ -184,6 +197,30 @@ function highlightJson(value) {
   );
 }
 
+function renderQueryBlock(label, value, className) {
+  const block = document.createElement("div");
+  block.className = `query-item__block ${className}`;
+
+  const heading = document.createElement("span");
+  heading.className = "query-item__block-label";
+  heading.textContent = label;
+  block.append(heading);
+
+  if (value) {
+    const pre = document.createElement("pre");
+    pre.className = "query-item__json";
+    pre.innerHTML = highlightJson(value);
+    block.append(pre);
+  } else {
+    const waiting = document.createElement("p");
+    waiting.className = "query-item__waiting";
+    waiting.textContent = "Waiting for response…";
+    block.append(waiting);
+  }
+
+  return block;
+}
+
 function renderQueries() {
   queriesEmpty.hidden = queries.length > 0;
   queryList.replaceChildren();
@@ -200,35 +237,176 @@ function renderQueries() {
     summary.className = "query-item__summary";
     summary.textContent = `POST /api/chat/stream · ${query.at.toLocaleTimeString()}`;
 
-    const body = document.createElement("pre");
-    body.className = "query-item__json";
-    body.innerHTML = highlightJson(query.body);
-
-    item.append(summary, body);
+    item.append(summary);
+    item.append(
+      renderQueryBlock("Request", query.body, "query-item__block--request"),
+      renderQueryBlock(
+        "Response",
+        query.response,
+        "query-item__block--response",
+      ),
+    );
     queryList.append(item);
   });
 }
 
-function logQuery(messages) {
-  queries.push({ at: new Date(), body: { messages } });
+function logQuery(body) {
+  const entry = { at: new Date(), body, response: null };
+  queries.push(entry);
   renderQueries();
   sidebarQueries.scrollTop = 0;
+  return entry;
 }
 
-function showResponseMetrics(bubble, inputTokens, outputTokens, estimated, elapsedMs) {
+function buildResponsePayload(
+  outcome,
+  model,
+  partial,
+  usage,
+  estimatedInputTokens,
+  started,
+  elapsedMs,
+  errorDetail,
+) {
+  const payload = {
+    status: outcome,
+    model: model || null,
+    message: { role: "assistant", content: partial },
+    duration_ms: Math.round(elapsedMs),
+  };
+
+  if (usage) {
+    payload.usage = {
+      prompt_tokens: usage.inputTokens,
+      completion_tokens: usage.outputTokens,
+    };
+  } else if (started || partial) {
+    payload.usage = {
+      prompt_tokens: estimatedInputTokens,
+      completion_tokens: estimateTokens(partial),
+      estimated: true,
+    };
+  }
+
+  if (errorDetail) {
+    payload.error = errorDetail;
+  }
+  return payload;
+}
+
+function showResponseMetrics(
+  bubble,
+  inputTokens,
+  outputTokens,
+  estimated,
+  elapsedMs,
+  model,
+) {
   if (!bubble.isConnected) {
     return;
   }
   const prefix = estimated ? "~" : "";
+  const modelLabel = model ? ` · ${model}` : "";
   const meta = document.createElement("p");
   meta.className = "message__meta";
   meta.textContent =
     `In ${prefix}${inputTokens} · Out ${prefix}${outputTokens} tokens · ` +
-    `${(elapsedMs / 1000).toFixed(1)} s`;
+    `${(elapsedMs / 1000).toFixed(1)} s${modelLabel}`;
   if (estimated) {
     meta.title = "Estimated from text length; the server did not report usage.";
   }
   bubble.append(meta);
+}
+
+function renderModelPicker() {
+  modelValue.textContent = selectedModel || "Select model";
+  modelButton.title = selectedModel ? `Model: ${selectedModel}` : "Select model";
+  modelButton.setAttribute(
+    "aria-label",
+    selectedModel ? `Model: ${selectedModel}` : "Select model",
+  );
+
+  modelOptions.replaceChildren();
+  availableModels.forEach((model) => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "model-option";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(model.id === selectedModel));
+    option.setAttribute(
+      "aria-label",
+      model.running ? `${model.id}, running` : model.id,
+    );
+
+    const dot = document.createElement("span");
+    dot.className = `model-option__dot${model.running ? " is-running" : ""}`;
+    dot.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "model-option__label";
+    label.textContent = model.id;
+
+    option.append(dot, label);
+    option.addEventListener("click", () => selectModel(model.id));
+    modelOptions.append(option);
+  });
+
+  modelStatus.hidden = availableModels.length > 0;
+  if (!modelsLoaded) {
+    modelStatus.textContent = "Loading models…";
+  } else if (modelsError) {
+    modelStatus.textContent = "Could not load models.";
+  } else if (availableModels.length === 0) {
+    modelStatus.textContent = "No models available.";
+  }
+}
+
+function setModelMenuOpen(open) {
+  modelMenu.hidden = !open;
+  modelButton.setAttribute("aria-expanded", String(open));
+  if (open) {
+    const current = modelOptions.querySelector('[aria-selected="true"]');
+    (current || modelOptions.firstElementChild)?.focus();
+  }
+}
+
+function selectModel(id) {
+  selectedModel = id;
+  renderModelPicker();
+  setModelMenuOpen(false);
+  modelButton.focus();
+}
+
+async function loadModels() {
+  if (modelsLoading) {
+    return;
+  }
+  modelsLoading = true;
+  try {
+    const response = await fetch("/api/models");
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(errorMessage(data, response.status));
+    }
+    const data = await response.json();
+    availableModels = Array.isArray(data.models)
+      ? data.models.filter(
+          (model) => model && typeof model.id === "string" && model.id,
+        )
+      : [];
+    modelsError = false;
+  } catch {
+    // On a refresh keep the last known list instead of wiping it.
+    modelsError = availableModels.length === 0;
+  } finally {
+    modelsLoading = false;
+  }
+
+  modelsLoaded = true;
+  if (!selectedModel && conversation.length === 0) {
+    selectedModel = defaultModel || availableModels[0]?.id || null;
+  }
+  renderModelPicker();
 }
 
 async function loadConfig() {
@@ -247,6 +425,14 @@ async function loadConfig() {
     ) {
       maxMessageChars = config.max_message_chars;
     }
+    defaultModel =
+      typeof config.default_model === "string" && config.default_model
+        ? config.default_model
+        : null;
+    if (conversation.length === 0) {
+      selectedModel = defaultModel || selectedModel;
+    }
+    renderModelPicker();
     renderContext();
   } catch {
     // Keep the defaults; the server enforces the limits anyway.
@@ -281,9 +467,14 @@ async function sendMessage() {
   const estimatedInputTokens = estimateTokens(
     messages.map((message) => message.content).join(""),
   );
+  const requestModel = selectedModel || defaultModel;
+  const requestBody = { messages };
+  if (selectedModel) {
+    requestBody.model = selectedModel;
+  }
   contextNotice.hidden = !trimmed;
   renderContext();
-  logQuery(messages);
+  const queryEntry = logQuery(requestBody);
 
   const bubble = appendMessage("assistant", "Thinking...");
   bubble.classList.add("message--thinking");
@@ -293,6 +484,7 @@ async function sendMessage() {
   let partial = "";
   let outcome = "error";
   let usage = null;
+  let errorDetail = null;
 
   const current = new AbortController();
   controller = current;
@@ -304,7 +496,7 @@ async function sendMessage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // The whole history of the current chat is sent with every request.
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify(requestBody),
       signal: current.signal,
     });
 
@@ -375,13 +567,12 @@ async function sendMessage() {
       outcome = "stopped";
     } else {
       outcome = "error";
+      errorDetail =
+        error instanceof Error ? error.message : "Something went wrong.";
       if (!started) {
         bubble.remove();
       }
-      appendMessage(
-        "error",
-        error instanceof Error ? error.message : "Something went wrong.",
-      );
+      appendMessage("error", errorDetail);
     }
   } finally {
     const elapsedMs = performance.now() - startedAt;
@@ -412,8 +603,23 @@ async function sendMessage() {
           outputTokens,
           usage === null,
           elapsedMs,
+          requestModel,
         );
       }
+    }
+
+    if (queries.includes(queryEntry)) {
+      queryEntry.response = buildResponsePayload(
+        outcome,
+        requestModel,
+        partial,
+        usage,
+        estimatedInputTokens,
+        started,
+        elapsedMs,
+        errorDetail,
+      );
+      renderQueries();
     }
 
     if (!started) {
@@ -421,6 +627,11 @@ async function sendMessage() {
     }
     renderContext();
     input.focus();
+
+    // Refresh the catalogue so the running dots reflect the model just used.
+    if (modelMenu.hidden) {
+      loadModels();
+    }
   }
 }
 
@@ -441,6 +652,9 @@ function startNewChat() {
   queries.length = 0;
   renderQueries();
   renderContext();
+
+  selectedModel = defaultModel || availableModels[0]?.id || null;
+  renderModelPicker();
 
   setStreaming(false);
   updateEmptyState();
@@ -514,6 +728,42 @@ sidebarResizer.addEventListener("keydown", (event) => {
   setSidebarWidth(width + (event.key === "ArrowLeft" ? 16 : -16));
 });
 
+modelButton.addEventListener("click", () => {
+  setModelMenuOpen(modelMenu.hidden);
+});
+
+modelMenu.addEventListener("keydown", (event) => {
+  const options = Array.from(modelOptions.querySelectorAll(".model-option"));
+  if (options.length === 0) {
+    return;
+  }
+
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const index = options.indexOf(document.activeElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = options[(index + step + options.length) % options.length];
+    next.focus();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    setModelMenuOpen(false);
+    modelButton.focus();
+  }
+});
+
+document.addEventListener("click", (event) => {
+  if (!modelMenu.hidden && !modelPicker.contains(event.target)) {
+    setModelMenuOpen(false);
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !modelMenu.hidden) {
+    setModelMenuOpen(false);
+    modelButton.focus();
+  }
+});
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (controller) {
@@ -541,7 +791,9 @@ renderMetrics();
 renderQueries();
 renderContext();
 setSidebarOpen(true);
+renderModelPicker();
 loadConfig();
+loadModels();
 updateEmptyState();
 updateSendButton();
 input.focus();

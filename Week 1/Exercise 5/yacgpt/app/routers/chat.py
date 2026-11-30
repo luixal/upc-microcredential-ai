@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.config import Settings, get_settings
+from app.dependencies import get_llm_client
 from app.schemas import AssistantMessage, ChatRequest, ChatResponse
 from app.services.llm_client import ChatStream, LLMClient, ModelServerError
 
@@ -16,11 +17,6 @@ SSE_HEADERS = {
     "Cache-Control": "no-cache",
     "X-Accel-Buffering": "no",
 }
-
-
-def get_llm_client(settings: Settings = Depends(get_settings)) -> LLMClient:
-    """Provide the model server client, replaceable in tests."""
-    return LLMClient(settings)
 
 
 def resolve_model(request: ChatRequest, settings: Settings) -> str:

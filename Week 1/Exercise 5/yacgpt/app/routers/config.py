@@ -13,6 +13,7 @@ class PublicConfig(BaseModel):
 
     max_messages: int
     max_message_chars: int
+    default_model: str | None
 
 
 @router.get("/config", response_model=PublicConfig)
@@ -21,4 +22,5 @@ async def config(settings: Settings = Depends(get_settings)) -> PublicConfig:
     return PublicConfig(
         max_messages=settings.max_messages,
         max_message_chars=settings.max_message_chars,
+        default_model=settings.default_model,
     )

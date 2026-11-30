@@ -4,11 +4,11 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 04):** the UI keeps
-the conversation in memory and sends the whole history with every request, with
-a **New chat** button, context trimming and request limits. A details sidebar
-shows the current context, the queries sent, token counters and each reply's
-tokens and response time. Model selection arrives in stage 05.
+The project is built stage by stage. **Current state (stage 05):** the composer
+has a model picker fed by the model server's catalogue, the UI keeps the
+conversation in memory and sends the whole history with every request, and a
+details sidebar shows token counters and the request log. Markdown rendering
+arrives in stage 06.
 
 ## Requirements
 
@@ -104,19 +104,36 @@ The UI keeps the history of the current chat in memory and sends the whole
 history with each request, so follow-up questions work. A page reload starts a
 new chat, and **New chat** clears the history and the message list.
 
-`GET /api/config` exposes the public request limits
-(`{"max_messages": 50, "max_message_chars": 8000}`). The API rejects requests
-above them with `422` and a clear message; the UI trims the oldest messages
-(never starting the context with an assistant message) and shows a notice when
-it does.
+`GET /api/config` exposes the public settings the UI needs:
+`{"max_messages": 50, "max_message_chars": 8000, "default_model": "..."}`. The
+API rejects requests above the limits with `422` and a clear message; the UI
+trims the oldest messages (never starting the context with an assistant
+message) and shows a notice when it does.
+
+### Models
+
+`GET /api/models` proxies the model server's catalogue:
+
+```json
+{"models": [{"id": "llama3", "running": true}, {"id": "qwen2", "running": false}]}
+```
+
+The model picker at the right end of the composer shows `DEFAULT_MODEL` for a
+new chat and keeps the selected model for the rest of the conversation. On
+Ollama, models loaded in memory get a green dot (best effort through `/api/ps`);
+other OpenAI-compatible servers simply report every model as not running. The
+catalogue is refetched after every reply, so the dots reflect the model that
+was just used.
 
 The **details** sidebar can be collapsed and resized. It keeps the cumulative
 input/output token counters and the context summary (message count and
-character size) fixed at the top, with a scrolling log of the requests sent in
-the chat below. Each request is collapsible — the newest starts expanded — and
-its JSON is syntax highlighted. Each assistant reply shows its input/output
-tokens and response time; token counts come from the server when it reports
-usage and are marked `~` when estimated.
+character size) fixed at the top, with a scrolling log of the chat traffic
+below. Each entry is collapsible — the newest starts expanded — and shows the
+request body plus, once the reply finishes, a normalized response JSON (status,
+model, message, usage, duration and error when applicable), both syntax
+highlighted. Each assistant reply shows its input/output tokens, response time
+and the model that generated it; token counts come from the server when it
+reports usage and are marked `~` when estimated.
 
 ## Tests
 

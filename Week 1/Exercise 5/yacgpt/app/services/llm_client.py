@@ -33,6 +33,14 @@ class Usage:
     completion_tokens: int
 
 
+@dataclass(frozen=True)
+class ModelInfo:
+    """A model exposed by the server and its best-effort running state."""
+
+    id: str
+    running: bool = False
+
+
 def _upstream_error(status_code: int) -> ModelServerError:
     """Map a non-2xx upstream status to a client-facing error."""
     if status_code in (401, 403):
@@ -168,6 +176,10 @@ class LLMClient:
     def _chat_completions_url(self) -> str:
         return f"{self._settings.models_api_url.rstrip('/')}/chat/completions"
 
+    @property
+    def _models_url(self) -> str:
+        return f"{self._settings.models_api_url.rstrip('/')}/models"
+
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
         api_key = self._settings.models_api_key.get_secret_value()
@@ -233,6 +245,83 @@ class LLMClient:
         if not isinstance(content, str):
             raise ModelServerError(502, UNEXPECTED_RESPONSE)
         return content
+
+    async def list_models(self) -> list[ModelInfo]:
+        """Return the models exposed by the server (FR-5).
+
+        Raises:
+            ModelServerError: if the server is unreachable or returns an error.
+        """
+        try:
+            async with self._new_http_client() as client:
+                response = await client.get(
+                    self._models_url, headers=self._headers()
+                )
+        except httpx.TimeoutException as exc:
+            raise ModelServerError(
+                504, "The model server took too long to respond."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ModelServerError(502, "Could not reach the model server.") from exc
+
+        if not response.is_success:
+            logger.warning("Model server returned HTTP %s", response.status_code)
+            raise _upstream_error(response.status_code)
+
+        try:
+            entries = response.json()["data"]
+            if not isinstance(entries, list):
+                raise TypeError("models data must be a list")
+            models = [
+                ModelInfo(id=entry["id"])
+                for entry in entries
+                if isinstance(entry, dict)
+                and isinstance(entry.get("id"), str)
+                and entry["id"]
+            ]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ModelServerError(502, UNEXPECTED_RESPONSE) from exc
+
+        running = await self._running_model_ids()
+        return [
+            ModelInfo(id=model.id, running=model.id in running) for model in models
+        ]
+
+    async def _running_model_ids(self) -> set[str]:
+        """Best-effort detection of models loaded in memory.
+
+        Ollama exposes them at ``/api/ps``; other OpenAI-compatible servers may
+        not have that endpoint, so any failure simply means "nothing running".
+        """
+        base = self._settings.models_api_url.rstrip("/")
+        if not base.endswith("/v1"):
+            return set()
+
+        url = f"{base[: -len('/v1')]}/api/ps"
+        try:
+            async with self._new_http_client() as client:
+                response = await client.get(
+                    url,
+                    timeout=min(self._settings.request_timeout, 2.0),
+                )
+                if not response.is_success:
+                    return set()
+                entries = response.json()["models"]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return set()
+
+        if not isinstance(entries, list):
+            return set()
+
+        running: set[str] = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            for key in ("name", "model"):
+                value = entry.get(key)
+                if isinstance(value, str) and value:
+                    running.add(value)
+        return running
 
     async def open_chat_stream(
         self, model: str, messages: Sequence[ChatMessage]
