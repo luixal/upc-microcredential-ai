@@ -36,6 +36,24 @@ Covers: FR-3.
   (see below).
 - `GET /api/config`: returns the public settings the UI needs, currently
   `{"max_messages": 50, "max_message_chars": 8000}`. No secrets, ever. The UI reads it on load.
+- Visual identity (brand assets in `web/`):
+  - `web/img/logo-mark.svg`: the small mark (a "Y" inside a chat bubble with sparkles), shown in the header
+    before the "YACGPT" title;
+  - `web/img/logo-full.svg`: the full logo (mark, "YACGPT" and the tagline "Yet Another ChatGPT"), shown
+    centered in the empty state with the "No messages yet" text below it;
+  - `web/favicon.svg`: the mark on a rounded white square, linked from `index.html`.
+  - All three are hand-made SVGs: scalable, no external files or dependencies.
+- Soft UI redesign (CSS and layout only; the information shown does not change):
+  - a soft, blurred background with a frosted translucent card floating over it;
+  - the chat is a white elevated panel inside the card, with its own header (brand, **New chat**, **Hide
+    details**), pill-shaped buttons and rounded message bubbles;
+  - the details sidebar has no panel of its own: it blends into the card background, with translucent counters
+    and entries;
+  - the composer is a pill-shaped input with an icon-only send button (paper-plane icon). The button is white
+    while the input is empty, turns to the accent colour once there is text, becomes a red stop square while
+    streaming, and plays a short (about 300 ms) animation when a message is sent, disabled when the user
+    prefers reduced motion;
+  - responsive: below about 60rem the sidebar moves under the chat and the card uses the full width.
 - Tests (no real network calls) and docs updates (see below).
 
 ## Out of scope
@@ -53,12 +71,17 @@ Covers: FR-3.
 4. Refactor the UI to hold the history and send it with each request; add the **New chat**
    button, empty state and context-trimming notice.
 5. Handle Stop and error cases so the history stays consistent with what the user sees.
-6. Add a sidebar to the right (collapsible and resizable) that has different tabs with these contents:
-    - Tab 1 (Context): shows the context held in the conversation. Also, on top, shows two token counters (input and output) of the whole conversation.
-    - Tab 2 (queries): shows a history of the http queries sent in the conversation (with json formatting to be easy readable).
-7. Add the number of tokens used (input and output) and response time below each response in the conversation.
-8. Write tests and update `README.md` and `docs/architecture.md` (history rules, limits).
-9. Mark stage 04 as `done` in `docs/roadmap.md`.
+6. Add a details sidebar to the right (collapsible with the **Hide/Show details** button, resizable by dragging its edge or with the arrow keys). It is a single view, without tabs:
+    - Fixed at the top: two cumulative token counters (input and output) for the whole conversation, and a context summary such as `Sending all 4 messages · 341 chars` (or `Sending the last N of M messages` when the context is trimmed), with the size of the serialized context in readable units.
+    - Below it, a scrollable log of the HTTP queries sent in the conversation, **newest first**. Each entry is collapsible (`<details>`), the newest one starts expanded so its whole JSON is visible without scrolling, and the JSON is syntax highlighted (keys, strings, numbers, booleans and `null`) with all content escaped.
+    - Counters, summary and log reset on **New chat**.
+7. Add the number of tokens used (input and output) and the response time below each response in the conversation.
+    - The API asks the model server for usage with `stream_options: {"include_usage": true}` (retried once without it if the server answers 400) and forwards it as a `{"type": "usage", "prompt_tokens": N, "completion_tokens": N}` SSE event before `done`.
+    - When the server reports no usage, the UI estimates the counts from the text length and marks them with `~` (counters and per-reply line, with a tooltip explaining it).
+8. Add the logo assets (mark, full logo, favicon) and use them in the header, the empty state and the browser tab.
+9. Apply the soft UI redesign and the new composer (icon-only send button with idle state and send animation).
+10. Write tests and update `README.md` and `docs/architecture.md` (history rules, limits).
+11. Mark stage 04 as `done` in `docs/roadmap.md`.
 
 ## Acceptance criteria
 - `pytest` passes and includes tests for:
@@ -78,6 +101,17 @@ Covers: FR-3.
      failed attempt is not duplicated in the context and no error text is sent to the model.
 - With `MAX_MESSAGES=4`, a longer chat keeps working, only the last 4 messages are sent and the
   notice is shown.
+- The header shows the logo mark, the tab shows the favicon, and the empty chat shows the full logo centered with
+  the "No messages yet" text under it; the full logo disappears once the first message is sent.
+- The send button is white with an empty input and coloured with text; sending plays the short animation and
+  streaming shows the red stop square.
+- The redesigned page has no horizontal or page-level scrollbar on desktop, keeps working on a narrow screen
+  (sidebar below the chat), and the browser console shows no errors.
+- The sidebar keeps the token counters and context summary fixed while the query log scrolls; after two
+  messages the log has two entries, the newest first and expanded, the older one collapsed, with highlighted
+  JSON. It can be hidden, resized, and is emptied by **New chat**.
+- Each reply shows `In N · Out N tokens · X s`; counts are exact when the server reports usage and marked
+  with `~` when estimated. `pytest` covers the `usage` event and the retry without `stream_options` on HTTP 400.
 - `docker compose up --build` from a clean checkout still works; the new variables are passed
   through the compose file.
 - Stage 02 and 03 tests still pass.
