@@ -62,6 +62,7 @@ class ChatRequest(BaseModel):
 
     model: str | None = None
     messages: list[ChatMessage] = Field(min_length=1)
+    agent_id: str | None = None
 
 
 class AssistantMessage(BaseModel):
@@ -76,6 +77,7 @@ class ChatResponse(BaseModel):
 
     model: str
     message: AssistantMessage
+
 
 class AgentInput(BaseModel):
     """Body of ``POST /api/agents`` and ``PUT /api/agents/{id}``."""
@@ -99,6 +101,29 @@ class AgentInput(BaseModel):
                 raise ValueError(
                     f"the prompt template must contain {placeholder}"
                 )
+        return value
+
+
+class DocumentInput(BaseModel):
+    """Body of ``PUT /api/agents/{id}/document``. Only plain text is accepted."""
+
+    name: str = Field(min_length=1, max_length=255)
+    text: str = Field(min_length=1)
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+    @field_validator("text")
+    @classmethod
+    def _text_is_plain(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("the document must not be empty")
+        if "\x00" in value:
+            raise ValueError("the document must be plain text")
         return value
 
 

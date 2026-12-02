@@ -21,6 +21,7 @@ def test_public_config_returns_the_limits() -> None:
         "max_message_chars": 123,
         "default_model": None,
         "default_prompt_template": response.json()["default_prompt_template"],
+        "max_document_chars": 50000,
     }
 
 
@@ -48,6 +49,7 @@ def test_public_config_never_exposes_secrets() -> None:
         "max_message_chars",
         "default_model",
         "default_prompt_template",
+        "max_document_chars",
     }
     assert "super-secret-key" not in response.text
     assert "internal.example" not in response.text

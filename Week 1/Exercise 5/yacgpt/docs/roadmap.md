@@ -15,7 +15,7 @@ Status values: `todo` | `in progress` | `done`
 | 06 | Image attachments | Multimodal messages; image button and drag and drop; vision capability detection per model | FR-9 | done |
 | 07 | Markdown rendering | Markdown and code block rendering for assistant replies | NFR-5 | done |
 | 08 | Agent store and CRUD | SQLite store in `DATA_DIR`; agents CRUD API; `default_prompt_template` in `/api/config` | FR-8 | done |
-| 09 | Agent document and chat | Document upload; `agent_id` in chat fills the prompt template; `prompt` SSE event | FR-8 | todo |
+| 09 | Agent document and chat | Document upload; `agent_id` in chat fills the prompt template; `prompt` SSE event | FR-8 | done |
 | 10 | Agent UI | Agent selector, manage dialog, chat with the selected agent | FR-8 | todo |
 | 11 | Prompt inspector | Filled prompt and token usage visible in the sidebar | FR-8 | todo |
 | 12 | Hardening | Better error messages, timeouts, logging, README with deployment instructions | NFR-2, NFR-5 | todo |

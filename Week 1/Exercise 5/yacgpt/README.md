@@ -4,13 +4,13 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 08):** the composer
+The project is built stage by stage. **Current state (stage 09):** the composer
 has a model picker fed by the model server's catalogue, the UI keeps the
 conversation in memory and sends the whole history with every request, a details
 sidebar shows token counters and the request/response log, images can be
 attached, and assistant replies are rendered as Markdown. The API can also store
-agents (name, system prompt, prompt template); chatting with them comes in the
-next stages.
+agents (name, system prompt, prompt template, one text document) and chat with
+them; the UI for agents comes in the next stages.
 
 ## Requirements
 
@@ -176,10 +176,9 @@ reports usage and are marked `~` when estimated.
 
 ## Agents API
 
-An agent has a name, a system prompt and a prompt template with two gaps,
-`{context}` and `{user_input}`. Agents are stored in a SQLite database
-(`agents.db` inside `DATA_DIR`); document upload and chatting with an agent
-arrive in the next stages.
+An agent has a name, a system prompt, a prompt template with two gaps,
+`{context}` and `{user_input}`, and one plain-text document. Agents are stored in
+a SQLite database (`agents.db` inside `DATA_DIR`).
 
 ```bash
 curl -X POST http://localhost:8000/api/agents \
@@ -194,8 +193,43 @@ curl -X DELETE http://localhost:8000/api/agents/<id>
 
 A template without both `{context}` and `{user_input}` is rejected with `422`;
 unknown ids return `404`. The document text is never returned by the API.
-`GET /api/config` exposes `default_prompt_template`, the starting template for
-new agents.
+`GET /api/config` exposes `default_prompt_template` (the starting template for
+new agents) and `max_document_chars`.
+
+### Document
+
+```bash
+curl -X PUT http://localhost:8000/api/agents/<id>/document \
+  -H "Content-Type: application/json" \
+  -d '{"name":"robots.txt","text":"Robotland builds friendly robots. The CEO is Ada."}'
+curl -X DELETE http://localhost:8000/api/agents/<id>/document
+```
+
+Documents are plain text, at most `MAX_DOCUMENT_CHARS` characters (`422`
+otherwise). Uploading replaces the previous document.
+
+### Chatting with an agent
+
+Add `agent_id` to `POST /api/chat/stream` (or `/api/chat`). The server sends the
+agent's system prompt, your earlier messages as they are, and replaces the last
+user message with the template filled in: `{context}` becomes the **whole
+document** and `{user_input}` your message. The document is therefore sent on
+every turn, so `prompt_tokens` stays high however short the question is.
+
+```bash
+curl -N -X POST http://localhost:8000/api/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{"agent_id":"<id>","messages":[{"role":"user","content":"Who is the CEO?"}]}'
+```
+
+The stream starts with a `prompt` event holding the exact messages sent to the
+model and where the document sits in the last one
+(`{"type":"prompt","messages":[...],"context":{"start":0,"end":0}}`). Unknown
+agents return `404`, agents without a document `409`, and image messages `422`.
+
+Ollama's default context window is small (about 4096 tokens), so a long document
+is silently truncated. Raise `num_ctx` on the model server (for example with a
+Modelfile) or keep documents short.
 
 With Docker Compose the database lives in the named volume `yacgpt-data`
 (mounted at `/app/data`), so agents survive rebuilds and `docker compose down`.
@@ -233,6 +267,7 @@ Everything is configured through environment variables, read only in
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
+| `MAX_DOCUMENT_CHARS` | Maximum size in characters of an agent's document | `50000` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |

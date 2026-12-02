@@ -74,6 +74,7 @@ history, multiple conversations, user authentication.
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
+| `MAX_DOCUMENT_CHARS` | Maximum size in characters of an agent's document | `50000` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |

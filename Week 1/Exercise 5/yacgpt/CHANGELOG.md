@@ -13,7 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /api/agents/{id}` backed by a SQLite store in the new `DATA_DIR` (default
   `./data`). Agents have a name, a system prompt and a prompt template that must
   contain `{context}` and `{user_input}`; the document text is never returned.
-- `GET /api/config` returns `default_prompt_template`.
+- `GET /api/config` returns `default_prompt_template` and `max_document_chars`.
+- Stage 09: one plain-text document per agent (`PUT/DELETE
+  /api/agents/{id}/document`, limited by the new `MAX_DOCUMENT_CHARS`) and chat
+  with agents. `agent_id` on `/api/chat` and `/api/chat/stream` sends the
+  agent's system prompt and fills its template with the whole document on every
+  turn; streams start with a `prompt` event with the exact messages sent.
 - Docker: the image creates `/app/data` for the non-root user and Compose
   mounts the named volume `yacgpt-data` so agents survive restarts and rebuilds.
 

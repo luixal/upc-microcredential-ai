@@ -15,8 +15,9 @@ client: the UI keeps the history and sends it with every request, while the
 server stays stateless. Stage 05 adds a model catalogue proxy and a picker in
 the composer, so each request names the selected model. Stage 08 starts the
 agents feature: the server now keeps one piece of state, a SQLite database with
-the agents (name, system prompt, prompt template and, from stage 09, a document).
-Conversations are still held by the browser only.
+the agents (name, system prompt, prompt template and one text document).
+Stage 09 lets a chat name an agent: the server builds the real prompt from the
+agent and the conversation. Conversations are still held by the browser only.
 
 ## Structure
 
@@ -36,7 +37,8 @@ app/
     agents.py      /api/agents CRUD (sync handlers, thread pool)
   services/
     llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
-    agents.py      AgentStore: sqlite3 persistence for agents
+    agents.py      AgentStore: sqlite3 persistence for agents and documents
+    prompting.py   fill_template and build_agent_messages (agent prompts)
 web/
   index.html       chat page: history list, textarea, send/stop, new chat
   favicon.svg      brand mark as the browser favicon
@@ -54,6 +56,9 @@ tests/
   test_stream.py   streaming endpoint, SSE parsing and error events
   test_models.py   GET /api/models proxy and best-effort running flags
   test_agents.py   agents CRUD, validation and persistence on a temporary database
+  test_agent_documents.py  document upload, replace, delete and limits
+  test_prompting.py  template filling and agent message building
+  test_agent_chat.py  chat with an agent: upstream prompt, prompt event, errors
 docs/              requirements, architecture, roadmap, stages
 ```
 
@@ -124,6 +129,20 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   `AgentSummary` or `AgentDetail`; the document text is never part of a response,
   only `document_name` and `document_chars`. `PUT` replaces name, system prompt
   and template and leaves the document untouched.
+- `PUT /api/agents/{id}/document` (`{"name", "text"}`) stores the plain-text
+  document, replacing the previous one, and returns the `AgentSummary`;
+  `DELETE` clears it. The text must be non-blank, free of NUL characters and at
+  most `MAX_DOCUMENT_CHARS` (422 otherwise).
+- Chat with an agent (stage 09): `agent_id` is optional on `/api/chat` and
+  `/api/chat/stream`. `prepare_chat` loads the agent (404 if unknown), then
+  `build_agent_messages` returns:
+  1. a `system` message with the agent's system prompt;
+  2. the earlier turns exactly as the client sent them;
+  3. the last user message replaced by the template filled with the document.
+  It rejects a last message that is not from the user and any image part (422)
+  and agents without a document (409). The size limits still apply to the raw
+  client messages, not to the filled prompt. Without `agent_id` the request goes
+  upstream unchanged.
 - Limits: `validated_chat_request` runs after the Pydantic body validation and
   raises `422` with a readable `detail` when there are too many messages or one
   is too long. `MAX_MESSAGE_CHARS` counts text parts only, so image payloads do
@@ -163,6 +182,7 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Event | Meaning |
 | --- | --- |
 | `{"type": "delta", "content": "text"}` | A text chunk to append |
+| `{"type": "prompt", "messages": [...], "context": {"start": 0, "end": 0}}` | Agent chats only, sent first: the messages actually sent to the model and the character range of the document in the last one |
 | `{"type": "usage", "prompt_tokens": 12, "completion_tokens": 34}` | Token usage reported by the server, when available |
 | `{"type": "done"}` | The model finished normally |
 | `{"type": "error", "detail": "message"}` | Failure after the stream started |
@@ -313,19 +333,21 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - `AgentStore` (`app/services/agents.py`) wraps the standard-library `sqlite3`.
   Table `agents(id, name, system_prompt, prompt_template, document_name,
   document_text, created_at, updated_at)`; ids are `uuid4().hex` and timestamps
-  ISO 8601 UTC. Listing and reading select only `LENGTH(document_text)`, so the
-  document never leaves the database unless a later stage asks for it.
+  ISO 8601 UTC. Listing and reading select only `LENGTH(document_text)`; the
+  text is only read by `get_source`, which builds agent prompts.
 - Each operation opens a short-lived connection, which makes the store safe to
   use from FastAPI's thread pool; agent handlers are therefore plain `def`
   functions. All SQL lives in this module and is parameterised.
 - The database file is `agents.db` inside `DATA_DIR` (default `./data`). The
-  store is created lazily by the `get_agent_store` dependency, so importing the
-  app never creates files, and tests inject a temporary `data_dir`.
+  folder and the table are created on the store's first operation, so importing
+  the app or chatting without an agent never creates files, and tests inject a
+  temporary `data_dir`.
 - Docker: the image creates `/app/data` owned by the non-root user and Compose
   mounts the named volume `yacgpt-data` there, with `DATA_DIR=/app/data` fixed
   in the compose file so it always matches the mount.
-- `GET /api/config` returns `default_prompt_template` (defined once in
-  `app/prompts.py`), the template the UI will prefill for new agents.
+- `GET /api/config` returns `max_document_chars` and `default_prompt_template`
+  (defined once in `app/prompts.py`), the template the UI will prefill for new
+  agents.
 
 ## Stage 08 decisions
 
@@ -333,14 +355,26 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | --- | --- |
 | SQLite instead of a JSON file | Atomic writes, a real query language, and room for chunks next week; still no new dependency. |
 | Sync route handlers for agents | `sqlite3` is blocking; FastAPI runs `def` handlers in a thread pool. |
-| Lazy store creation | Importing `app.main` (and the tests) never touches the disk. |
+| Lazy store initialisation | Importing `app.main`, the tests and plain chats never touch the disk. |
 | Document text never in API responses | Keeps listings small and avoids shipping large documents to the browser. |
 | Default template served by the API | One definition for the backend and the UI. |
 | Default pydantic 422 bodies for agents | Validation errors keep FastAPI's list format; the UI (stage 10) formats them. |
 
+## Stage 09 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| The server builds the prompt | The browser never holds the document and every client gets the same prompt. |
+| Single-pass template fill (`re`, not `str.format`) | Braces or a literal `{user_input}` in a document cannot break or alter the prompt. |
+| Only the last user message carries the document | It is sent once per request, on every turn, as the exercise wants; earlier turns stay plain. |
+| `prompt` event first, only for agent chats | The UI can show exactly what was sent; plain chats keep their event sequence. |
+| Context offsets in the event | The UI can collapse the document without ever receiving it separately. Only the first `{context}` is reported. |
+| JSON upload instead of multipart | No `python-multipart` dependency; the browser reads the file as text. |
+| Store opens lazily | Chat requests without an agent never create the database. |
+| Images rejected with agents | The template only covers text; revisited in a later stage. |
+
 ## Planned changes
 
-- Stage 09: document upload, `agent_id` in chat and the `prompt` SSE event.
 - Stage 10: agent selector and management dialog.
 - Stage 11: prompt inspector in the sidebar.
 - Stage 12: hardening.

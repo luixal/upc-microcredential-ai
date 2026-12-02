@@ -13,6 +13,7 @@ services:
       # Request limits, overridable from .env or the shell.
       MAX_MESSAGES: ${MAX_MESSAGES:-50}
       MAX_MESSAGE_CHARS: ${MAX_MESSAGE_CHARS:-8000}
+      MAX_DOCUMENT_CHARS: ${MAX_DOCUMENT_CHARS:-50000}
       # Fixed inside the container: it must match the volume mount below.
       DATA_DIR: /app/data
     volumes:

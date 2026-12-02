@@ -239,11 +239,13 @@ def test_agents_persist_across_store_instances(tmp_path: Path) -> None:
     assert [agent.id for agent in second_store.list()] == [created.id]
 
 
-def test_store_creates_the_data_folder(tmp_path: Path) -> None:
+def test_store_creates_the_data_folder_on_first_use(tmp_path: Path) -> None:
     data_dir = tmp_path / "nested" / "data"
 
-    AgentStore(data_dir)
+    store = AgentStore(data_dir)
+    assert not data_dir.exists()
 
+    assert store.list() == []
     assert (data_dir / DATABASE_FILE).is_file()
 
 

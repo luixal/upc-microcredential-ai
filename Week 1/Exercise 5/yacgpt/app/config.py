@@ -36,6 +36,7 @@ class Settings(BaseSettings):
 
     # Persistent data (SQLite database with the agents).
     data_dir: Path = Path("./data")
+    max_document_chars: int = Field(default=50000, ge=1)
 
     # HTTP server.
     host: str = "0.0.0.0"

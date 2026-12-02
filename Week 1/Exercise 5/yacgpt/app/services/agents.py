@@ -1,6 +1,7 @@
 """SQLite store for agents (name, system prompt, prompt template, document)."""
 
 import sqlite3
+import threading
 import uuid
 from contextlib import closing
 from dataclasses import dataclass
@@ -45,23 +46,48 @@ class AgentRecord:
     updated_at: str
 
 
+@dataclass(frozen=True)
+class AgentSource:
+    """Everything needed to build a prompt for an agent, document included."""
+
+    system_prompt: str
+    prompt_template: str
+    document_text: str | None
+
+
 class AgentStore:
     """Persistence for agents.
 
     Every operation opens its own short-lived connection, so the store can be
-    used from FastAPI's thread pool without sharing connections.
+    used from FastAPI's thread pool without sharing connections. The data
+    folder and the table are created on first use, so building a store (or
+    importing the app) never touches the disk.
     """
 
     def __init__(self, data_dir: Path) -> None:
         self._path = Path(data_dir) / DATABASE_FILE
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self._connect()) as connection, connection:
-            connection.execute(_SCHEMA)
+        self._ready = False
+        self._lock = threading.Lock()
 
     def _connect(self) -> sqlite3.Connection:
+        self._ensure_ready()
+        return self._open()
+
+    def _open(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self._path)
         connection.row_factory = sqlite3.Row
         return connection
+
+    def _ensure_ready(self) -> None:
+        if self._ready:
+            return
+        with self._lock:
+            if self._ready:
+                return
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            with closing(self._open()) as connection, connection:
+                connection.execute(_SCHEMA)
+            self._ready = True
 
     @staticmethod
     def _now() -> str:
@@ -86,6 +112,16 @@ class AgentStore:
                 _SELECT_AGENTS + " WHERE id = ?", (agent_id,)
             ).fetchone()
         return self._record(row) if row else None
+
+    def get_source(self, agent_id: str) -> AgentSource | None:
+        """Return the prompts and the document text used to chat with an agent."""
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT system_prompt, prompt_template, document_text"
+                " FROM agents WHERE id = ?",
+                (agent_id,),
+            ).fetchone()
+        return AgentSource(**dict(row)) if row else None
 
     def create(
         self, name: str, system_prompt: str, prompt_template: str
@@ -112,6 +148,29 @@ class AgentStore:
                 "UPDATE agents SET name = ?, system_prompt = ?, prompt_template = ?,"
                 " updated_at = ? WHERE id = ?",
                 (name, system_prompt, prompt_template, self._now(), agent_id),
+            )
+            if cursor.rowcount == 0:
+                return None
+        return self.get(agent_id)
+
+    def set_document(
+        self, agent_id: str, name: str, text: str
+    ) -> AgentRecord | None:
+        """Store the agent's document, replacing any previous one."""
+        return self._write_document(agent_id, name, text)
+
+    def clear_document(self, agent_id: str) -> AgentRecord | None:
+        """Remove the agent's document."""
+        return self._write_document(agent_id, None, None)
+
+    def _write_document(
+        self, agent_id: str, name: str | None, text: str | None
+    ) -> AgentRecord | None:
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                "UPDATE agents SET document_name = ?, document_text = ?,"
+                " updated_at = ? WHERE id = ?",
+                (name, text, self._now(), agent_id),
             )
             if cursor.rowcount == 0:
                 return None

@@ -2,8 +2,9 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from app.config import Settings, get_settings
 from app.dependencies import get_agent_store
-from app.schemas import AgentDetail, AgentInput, AgentSummary
+from app.schemas import AgentDetail, AgentInput, AgentSummary, DocumentInput
 from app.services.agents import AgentRecord, AgentStore
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
@@ -79,5 +80,36 @@ def delete_agent(
 ) -> Response:
     """Delete an agent."""
     if not store.delete(agent_id):
+        raise _not_found()
+    return Response(status_code=204)
+
+@router.put("/{agent_id}/document", response_model=AgentSummary)
+def set_document(
+    agent_id: str,
+    body: DocumentInput,
+    store: AgentStore = Depends(get_agent_store),
+    settings: Settings = Depends(get_settings),
+) -> AgentSummary:
+    """Store the agent's plain-text document, replacing any previous one."""
+    if len(body.text) > settings.max_document_chars:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Document too long: at most "
+                f"{settings.max_document_chars} characters are allowed."
+            ),
+        )
+    record = store.set_document(agent_id, body.name, body.text)
+    if record is None:
+        raise _not_found()
+    return _summary(record)
+
+
+@router.delete("/{agent_id}/document", status_code=204)
+def delete_document(
+    agent_id: str, store: AgentStore = Depends(get_agent_store)
+) -> Response:
+    """Remove the agent's document."""
+    if store.clear_document(agent_id) is None:
         raise _not_found()
     return Response(status_code=204)
