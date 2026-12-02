@@ -43,9 +43,13 @@ Baseline (stage details live in `docs/stages/`):
 - **FR-6** Errors from the model server (unreachable, auth failure, timeout) are
   reported to the UI with a clear message; the app must not crash.
 - **FR-7** A health endpoint (`GET /health`) reports that the service is up.
+- **FR-8** The user can create agents (a name, a system prompt, a prompt template with
+  `{context}` and `{user_input}` gaps and one plain-text document) and chat with them;
+  agents are stored persistently on the server.
+- **FR-9** The user can attach images to a message when the selected model supports them.
 
 Planned for later stages (do not implement until requested): persistent chat
-history, multiple conversations, user authentication, system prompts, file uploads.
+history, multiple conversations, user authentication.
 
 ## 5. Non-functional requirements
 - **NFR-1 Configurability**: nothing environment-specific is hardcoded. All settings
@@ -69,6 +73,7 @@ history, multiple conversations, user authentication, system prompts, file uploa
 | `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
+| `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |

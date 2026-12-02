@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.prompts import CONTEXT_PLACEHOLDER, USER_INPUT_PLACEHOLDER
+
 Role = Literal["system", "user", "assistant"]
 
 
@@ -74,3 +76,45 @@ class ChatResponse(BaseModel):
 
     model: str
     message: AssistantMessage
+
+class AgentInput(BaseModel):
+    """Body of ``POST /api/agents`` and ``PUT /api/agents/{id}``."""
+
+    name: str = Field(min_length=1, max_length=100)
+    system_prompt: str = Field(min_length=1, max_length=4000)
+    prompt_template: str = Field(min_length=1, max_length=8000)
+
+    @field_validator("name", "system_prompt")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+    @field_validator("prompt_template")
+    @classmethod
+    def _has_placeholders(cls, value: str) -> str:
+        for placeholder in (CONTEXT_PLACEHOLDER, USER_INPUT_PLACEHOLDER):
+            if placeholder not in value:
+                raise ValueError(
+                    f"the prompt template must contain {placeholder}"
+                )
+        return value
+
+
+class AgentSummary(BaseModel):
+    """An agent without its prompts. The document text is never exposed."""
+
+    id: str
+    name: str
+    document_name: str | None
+    document_chars: int
+    created_at: str
+    updated_at: str
+
+
+class AgentDetail(AgentSummary):
+    """An agent with its system prompt and prompt template."""
+
+    system_prompt: str
+    prompt_template: str

@@ -5,6 +5,7 @@ is documented in ``.env.example`` and in ``docs/requirements.md``.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -32,6 +33,9 @@ class Settings(BaseSettings):
     # Request limits.
     max_messages: int = Field(default=50, ge=1)
     max_message_chars: int = Field(default=8000, ge=1)
+
+    # Persistent data (SQLite database with the agents).
+    data_dir: Path = Path("./data")
 
     # HTTP server.
     host: str = "0.0.0.0"

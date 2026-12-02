@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.config import Settings, get_settings
@@ -9,6 +11,7 @@ ENV_VARS = (
     "REQUEST_TIMEOUT",
     "MAX_MESSAGES",
     "MAX_MESSAGE_CHARS",
+    "DATA_DIR",
     "HOST",
     "PORT",
     "LOG_LEVEL",
@@ -31,6 +34,7 @@ def test_defaults() -> None:
     assert settings.request_timeout == 120.0
     assert settings.max_messages == 50
     assert settings.max_message_chars == 8000
+    assert settings.data_dir == Path("./data")
     assert settings.host == "0.0.0.0"
     assert settings.port == 8000
     assert settings.log_level == "info"
@@ -45,6 +49,7 @@ def test_values_are_overridden_by_environment(
     monkeypatch.setenv("REQUEST_TIMEOUT", "5.5")
     monkeypatch.setenv("MAX_MESSAGES", "3")
     monkeypatch.setenv("MAX_MESSAGE_CHARS", "120")
+    monkeypatch.setenv("DATA_DIR", "/srv/yacgpt")
     monkeypatch.setenv("HOST", "127.0.0.1")
     monkeypatch.setenv("PORT", "9000")
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
@@ -57,6 +62,7 @@ def test_values_are_overridden_by_environment(
     assert settings.request_timeout == 5.5
     assert settings.max_messages == 3
     assert settings.max_message_chars == 120
+    assert settings.data_dir == Path("/srv/yacgpt")
     assert settings.host == "127.0.0.1"
     assert settings.port == 9000
     assert settings.log_level == "debug"

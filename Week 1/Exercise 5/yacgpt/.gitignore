@@ -2,6 +2,9 @@
 .env
 *.env.local
 
+# Local data (agents database)
+data/
+
 # Python
 __pycache__/
 *.py[cod]

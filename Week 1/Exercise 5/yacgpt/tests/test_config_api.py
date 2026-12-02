@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.prompts import CONTEXT_PLACEHOLDER, USER_INPUT_PLACEHOLDER
 
 
 def build_client(**settings_overrides: object) -> TestClient:
@@ -19,6 +20,7 @@ def test_public_config_returns_the_limits() -> None:
         "max_messages": 7,
         "max_message_chars": 123,
         "default_model": None,
+        "default_prompt_template": response.json()["default_prompt_template"],
     }
 
 
@@ -45,6 +47,17 @@ def test_public_config_never_exposes_secrets() -> None:
         "max_messages",
         "max_message_chars",
         "default_model",
+        "default_prompt_template",
     }
     assert "super-secret-key" not in response.text
     assert "internal.example" not in response.text
+
+
+def test_public_config_returns_the_default_prompt_template() -> None:
+    client = build_client()
+
+    template = client.get("/api/config").json()["default_prompt_template"]
+
+    assert CONTEXT_PLACEHOLDER in template
+    assert USER_INPUT_PLACEHOLDER in template
+    assert "do not know" in template

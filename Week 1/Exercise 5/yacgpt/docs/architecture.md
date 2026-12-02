@@ -13,7 +13,10 @@ assistant reply in one piece. Stage 03 adds the same flow as a stream:
 lets the user stop generation. Stage 04 makes the conversation stateful on the
 client: the UI keeps the history and sends it with every request, while the
 server stays stateless. Stage 05 adds a model catalogue proxy and a picker in
-the composer, so each request names the selected model.
+the composer, so each request names the selected model. Stage 08 starts the
+agents feature: the server now keeps one piece of state, a SQLite database with
+the agents (name, system prompt, prompt template and, from stage 09, a document).
+Conversations are still held by the browser only.
 
 ## Structure
 
@@ -24,13 +27,16 @@ app/
   schemas.py       API models: text/multimodal chat messages
   main.py          create_app(), logging, exception handler, routers, static mount
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
-  dependencies.py  shared FastAPI dependencies (get_llm_client)
+  prompts.py       prompt template placeholders and the default template
+  dependencies.py  shared FastAPI dependencies (get_llm_client, get_agent_store)
   routers/
     chat.py        POST /api/chat and /api/chat/stream, SSE encoding, limits
-    config.py      GET /api/config (public limits and default model)
+    config.py      GET /api/config (public limits, default model and template)
     models.py      GET /api/models (model catalogue proxy)
+    agents.py      /api/agents CRUD (sync handlers, thread pool)
   services/
     llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
+    agents.py      AgentStore: sqlite3 persistence for agents
 web/
   index.html       chat page: history list, textarea, send/stop, new chat
   favicon.svg      brand mark as the browser favicon
@@ -47,6 +53,7 @@ tests/
   test_chat.py     chat endpoint against a mocked model server
   test_stream.py   streaming endpoint, SSE parsing and error events
   test_models.py   GET /api/models proxy and best-effort running flags
+  test_agents.py   agents CRUD, validation and persistence on a temporary database
 docs/              requirements, architecture, roadmap, stages
 ```
 
@@ -110,6 +117,13 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   `/api/ps` is queried with a short timeout; any failure just means no model is
   marked as running. Vision support is also best effort, via `/api/show`'s
   `capabilities`; `null` means unknown.
+- `/api/agents` (FR-8, stage 08): `GET` (list, newest first), `POST` (201),
+  `GET`/`PUT`/`DELETE` on `/api/agents/{id}` (404 when unknown, 204 on delete).
+  `AgentInput` validates the name (1-100 chars), system prompt (1-4000) and
+  template (1-8000, must contain `{context}` and `{user_input}`). Responses are
+  `AgentSummary` or `AgentDetail`; the document text is never part of a response,
+  only `document_name` and `document_chars`. `PUT` replaces name, system prompt
+  and template and leaves the document untouched.
 - Limits: `validated_chat_request` runs after the Pydantic body validation and
   raises `422` with a readable `detail` when there are too many messages or one
   is too long. `MAX_MESSAGE_CHARS` counts text parts only, so image payloads do
@@ -294,6 +308,39 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Base64 redacted in the query log | The sidebar stays readable and fast. |
 | `MAX_MESSAGE_CHARS` counts text only | Images are binary payloads, not message text. |
 
+## Agent storage (stage 08)
+
+- `AgentStore` (`app/services/agents.py`) wraps the standard-library `sqlite3`.
+  Table `agents(id, name, system_prompt, prompt_template, document_name,
+  document_text, created_at, updated_at)`; ids are `uuid4().hex` and timestamps
+  ISO 8601 UTC. Listing and reading select only `LENGTH(document_text)`, so the
+  document never leaves the database unless a later stage asks for it.
+- Each operation opens a short-lived connection, which makes the store safe to
+  use from FastAPI's thread pool; agent handlers are therefore plain `def`
+  functions. All SQL lives in this module and is parameterised.
+- The database file is `agents.db` inside `DATA_DIR` (default `./data`). The
+  store is created lazily by the `get_agent_store` dependency, so importing the
+  app never creates files, and tests inject a temporary `data_dir`.
+- Docker: the image creates `/app/data` owned by the non-root user and Compose
+  mounts the named volume `yacgpt-data` there, with `DATA_DIR=/app/data` fixed
+  in the compose file so it always matches the mount.
+- `GET /api/config` returns `default_prompt_template` (defined once in
+  `app/prompts.py`), the template the UI will prefill for new agents.
+
+## Stage 08 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| SQLite instead of a JSON file | Atomic writes, a real query language, and room for chunks next week; still no new dependency. |
+| Sync route handlers for agents | `sqlite3` is blocking; FastAPI runs `def` handlers in a thread pool. |
+| Lazy store creation | Importing `app.main` (and the tests) never touches the disk. |
+| Document text never in API responses | Keeps listings small and avoids shipping large documents to the browser. |
+| Default template served by the API | One definition for the backend and the UI. |
+| Default pydantic 422 bodies for agents | Validation errors keep FastAPI's list format; the UI (stage 10) formats them. |
+
 ## Planned changes
 
-- Stage 06: Markdown/code rendering, responsive polish and error states.
+- Stage 09: document upload, `agent_id` in chat and the `prompt` SSE event.
+- Stage 10: agent selector and management dialog.
+- Stage 11: prompt inspector in the sidebar.
+- Stage 12: hardening.

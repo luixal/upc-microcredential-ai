@@ -9,7 +9,9 @@ WORKDIR /app
 
 # Run as a non-root user (NFR-2).
 RUN groupadd --system --gid 1000 yacgpt \
-    && useradd --system --uid 1000 --gid yacgpt --no-create-home yacgpt
+    && useradd --system --uid 1000 --gid yacgpt --no-create-home yacgpt \
+    && mkdir -p /app/data \
+    && chown yacgpt:yacgpt /app/data
 
 # Dependencies first so code changes do not invalidate the install layer.
 COPY pyproject.toml README.md ./

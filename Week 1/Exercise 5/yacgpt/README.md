@@ -4,11 +4,13 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 06):** the composer
+The project is built stage by stage. **Current state (stage 08):** the composer
 has a model picker fed by the model server's catalogue, the UI keeps the
 conversation in memory and sends the whole history with every request, a details
 sidebar shows token counters and the request/response log, images can be
-attached, and assistant replies are rendered as Markdown.
+attached, and assistant replies are rendered as Markdown. The API can also store
+agents (name, system prompt, prompt template); chatting with them comes in the
+next stages.
 
 ## Requirements
 
@@ -172,6 +174,33 @@ highlighted. Each assistant reply shows its input/output tokens, response time
 and the model that generated it; token counts come from the server when it
 reports usage and are marked `~` when estimated.
 
+## Agents API
+
+An agent has a name, a system prompt and a prompt template with two gaps,
+`{context}` and `{user_input}`. Agents are stored in a SQLite database
+(`agents.db` inside `DATA_DIR`); document upload and chatting with an agent
+arrive in the next stages.
+
+```bash
+curl -X POST http://localhost:8000/api/agents \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Robot expert","system_prompt":"Answer about the robot company.",
+       "prompt_template":"Context:\n{context}\n\nQuestion: {user_input}"}'
+curl http://localhost:8000/api/agents          # list, newest first
+curl http://localhost:8000/api/agents/<id>     # one agent
+curl -X PUT http://localhost:8000/api/agents/<id> -H "Content-Type: application/json" -d '{...}'
+curl -X DELETE http://localhost:8000/api/agents/<id>
+```
+
+A template without both `{context}` and `{user_input}` is rejected with `422`;
+unknown ids return `404`. The document text is never returned by the API.
+`GET /api/config` exposes `default_prompt_template`, the starting template for
+new agents.
+
+With Docker Compose the database lives in the named volume `yacgpt-data`
+(mounted at `/app/data`), so agents survive rebuilds and `docker compose down`.
+`docker compose down -v` deletes them.
+
 ## Tests
 
 ```bash
@@ -203,6 +232,7 @@ Everything is configured through environment variables, read only in
 | `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
+| `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |
@@ -212,7 +242,7 @@ Everything is configured through environment variables, read only in
 ## Project layout
 
 ```
-app/        FastAPI backend (main.py, config.py, schemas.py, routers/, services/)
+app/        FastAPI backend (main.py, config.py, schemas.py, prompts.py, routers/, services/)
 web/        index.html, css/, js/ (static frontend)
 tests/      pytest tests
 docs/       requirements, architecture, roadmap, stages/

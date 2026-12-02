@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Stage 08: agents. `GET/POST /api/agents` and `GET/PUT/DELETE
+  /api/agents/{id}` backed by a SQLite store in the new `DATA_DIR` (default
+  `./data`). Agents have a name, a system prompt and a prompt template that must
+  contain `{context}` and `{user_input}`; the document text is never returned.
+- `GET /api/config` returns `default_prompt_template`.
+- Docker: the image creates `/app/data` for the non-root user and Compose
+  mounts the named volume `yacgpt-data` so agents survive restarts and rebuilds.
+
 ## [1.0.1] - 2026-11-30
 
 Markdown rendering for assistant replies.

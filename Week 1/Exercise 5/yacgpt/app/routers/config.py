@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.config import Settings, get_settings
+from app.prompts import DEFAULT_PROMPT_TEMPLATE
 
 router = APIRouter(prefix="/api", tags=["config"])
 
@@ -14,6 +15,7 @@ class PublicConfig(BaseModel):
     max_messages: int
     max_message_chars: int
     default_model: str | None
+    default_prompt_template: str
 
 
 @router.get("/config", response_model=PublicConfig)
@@ -23,4 +25,5 @@ async def config(settings: Settings = Depends(get_settings)) -> PublicConfig:
         max_messages=settings.max_messages,
         max_message_chars=settings.max_message_chars,
         default_model=settings.default_model,
+        default_prompt_template=DEFAULT_PROMPT_TEMPLATE,
     )
