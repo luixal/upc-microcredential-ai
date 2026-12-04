@@ -48,6 +48,7 @@ web/
   js/conversation.js  in-memory history and context trimming
   js/markdown.js   dependency-free Markdown renderer for assistant replies
   js/agents.js     agent selector, active-agent strip and "Manage agents" dialog
+  js/inspector.js  prompt inspector: "Prompt sent" block, copy and token chip
   js/app.js        streaming renderer, details sidebar, metrics, Stop button
 tests/
   test_health.py   /health and static routes
@@ -226,6 +227,17 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
   the server (placeholders, `max_document_chars`, plain-text files) and shows
   server errors; FastAPI validation lists are flattened by `errorMessage`.
   Agent and document names are rendered with `textContent`.
+- Prompt inspector (`web/js/inspector.js`, stage 11): the `prompt` SSE event is
+  stored in the query log entry. Agent entries then show a **Prompt sent** block
+  (each message with its role) instead of the JSON request; the document is
+  split out with `context.start`/`context.end` into a collapsed
+  `Document · N chars` panel with a scrollable body, and **Copy prompt** copies
+  the plain text. Entries get a `prompt_tokens: N` chip, and the context summary
+  adds the system prompt and document overhead measured from the last `prompt`
+  event (`... · includes document`). Before the event arrives, or when the
+  request fails before streaming, the entry shows the plain JSON request. The
+  event also feeds the token estimate when the server reports no usage. Open
+  states of entries and documents are remembered across re-renders.
 - Choosing an agent starts a new chat (with a confirmation when a conversation
   is in progress). An agent strip shows `name · document (size)`, or a hint when
   the agent has no document. Requests carry `agent_id` and the raw history; the
@@ -245,12 +257,18 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
   holds the request body plus, once the request finishes, a normalized response
   JSON (`status`, `model`, `message`, `usage`, `duration_ms`, optional `error`),
   both syntax highlighted. Everything resets on **New chat**.
-- A model picker inside the composer pill is fed by `GET /api/models`. It shows
-  `DEFAULT_MODEL` when the chat starts, keeps the last selection while the
-  conversation is in progress, resets to the default on **New chat**, and sends
-  the selected id as `model`. Models that Ollama reports as loaded get a green
+- A model picker inside the composer pill is fed by `GET /api/models`. A chat
+  starts with the last model that answered, stored in the browser's
+  `localStorage` (`yacgpt.lastModel`), falling back to `DEFAULT_MODEL` and then
+  to the first available model when nothing is stored or the stored model is no
+  longer in the catalogue. It keeps the selection while the conversation is in
+  progress, goes back to that preferred model on **New chat**, and sends the
+  selected id as `model`. Merely choosing a model does not store it; a reply
+  that starts streaming does. Models that Ollama reports as loaded get a green
   dot; other servers show plain dots. The catalogue is refetched after every
   reply (unless the menu is open) so the running dots stay current.
+- In an empty message box the up arrow recalls the last prompt sent (in memory
+  only, kept across **New chat**); with text in the box the key behaves normally.
 - The picture button at the left of the composer (or dropping files onto the
   chat) attaches up to four images. They are downscaled in the browser, shown as
   thumbnails, and sent as `image_url` parts with the next message. The button is
@@ -330,7 +348,8 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Running flags via Ollama's `/api/ps` | Accurate on the default backend; ignored gracefully elsewhere. |
 | Custom listbox instead of `<select>` | Native options cannot render coloured running dots. |
 | `default_model` exposed in `GET /api/config` | The UI needs an initial value without hardcoding it. |
-| Selection kept per chat, reset on New chat | Matches the "default model when the conversation is empty" rule. |
+| Selection kept per chat; new chats start with the last used model | The user keeps working with the model they chose; `DEFAULT_MODEL` is only the first-run default. |
+| Last model kept in `localStorage` | Per-user and survives reloads, browser and server restarts; no endpoint or server storage needed. |
 
 ## Multimodal input
 
@@ -399,7 +418,16 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | `errorMessage` flattens FastAPI validation lists | Stage 08's default 422 format shows as readable text everywhere. |
 | New chat on agent switch | The context (system prompt and document) changes with the agent. |
 
+## Stage 11 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Render the `prompt` event, not a client-built prompt | The inspector shows what the server really sent. |
+| Document collapsed using the server's offsets | The client never needs the document text beforehand. |
+| Overhead measured from the last event | The context summary stays correct as the chat grows, without duplicating template logic in JS. |
+| Token chip only on agent entries | Plain chats keep the stage 06 look. |
+| Everything rendered with `textContent` | Documents can contain HTML or scripts. |
+
 ## Planned changes
 
-- Stage 11: prompt inspector in the sidebar.
 - Stage 12: hardening.

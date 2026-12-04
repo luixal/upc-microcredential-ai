@@ -4,13 +4,13 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 10):** the composer
+The project is built stage by stage. **Current state (stage 11):** the composer
 has a model picker fed by the model server's catalogue, the UI keeps the
 conversation in memory and sends the whole history with every request, a details
 sidebar shows token counters and the request/response log, images can be
 attached, and assistant replies are rendered as Markdown. The API can also store
 agents (name, system prompt, prompt template, one text document) and chat with
-them from the page; the prompt inspector comes next.
+them from the page, and the sidebar shows the prompt actually sent to the model.
 
 ## Requirements
 
@@ -138,12 +138,21 @@ message) and shows a notice when it does.
 {"models": [{"id": "llama3", "running": true}, {"id": "qwen2", "running": false}]}
 ```
 
-The model picker at the right end of the composer shows `DEFAULT_MODEL` for a
-new chat and keeps the selected model for the rest of the conversation. On
+The model picker at the right end of the composer starts a new chat with the
+**last model you used**, remembered in the browser (`localStorage`) so it
+survives reloads and restarts; it overrides `DEFAULT_MODEL`, which is only used
+the first time or when that model no longer exists. The selection is kept for
+the rest of the conversation. On
 Ollama, models loaded in memory get a green dot (best effort through `/api/ps`);
 other OpenAI-compatible servers simply report every model as not running. The
 catalogue is refetched after every reply, so the dots reflect the model that
 was just used.
+
+### Prompt history
+
+In an empty message box, press the up arrow to bring back the last prompt you
+sent (it is kept in memory for the current page only). A box that already has
+text keeps its normal behaviour, so a draft is never overwritten.
 
 ### Images
 
@@ -248,6 +257,28 @@ Picking an agent starts a new chat (asking first if one is in progress) and show
 a strip with the agent and its document. Messages then include `agent_id`, so the
 server fills the template with the whole document on every turn. Images are
 disabled while an agent is active, and a reload starts with "No agent".
+
+### Prompt inspector
+
+When you chat with an agent, the first sidebar block of each query is **Prompt
+sent** instead of the raw request: the system prompt, your earlier turns and the
+filled template, in the order they went to the model. The document is collapsed
+into a `Document · N chars` panel that you can expand, and **Copy prompt** copies
+the whole thing as plain text. Each entry also shows a `prompt_tokens: N` chip
+(`~` when estimated), and the context summary reports the real size, for example
+`Sending 5 messages · 2.3 kB · includes document`. Chats without an agent keep
+the plain JSON request.
+
+### Try it
+
+1. Create an agent in **Manage agents**, upload a short text or Markdown file and
+   select the agent.
+2. Ask something the document answers: the reply uses it.
+3. Ask something it does not cover, such as a recipe: a well-behaved model says
+   it does not know. Small models often ignore the rule; reinforce it in the
+   system prompt and the template, or use a larger model.
+4. Keep asking, with shorter and shorter questions, and watch `prompt_tokens`:
+   it stays high because the whole document is sent on every turn.
 
 ## Tests
 

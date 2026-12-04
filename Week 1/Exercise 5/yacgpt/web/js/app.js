@@ -43,6 +43,7 @@ const DEFAULT_MAX_MESSAGES = 50;
 const DEFAULT_MAX_MESSAGE_CHARS = 8000;
 const DEFAULT_MAX_DOCUMENT_CHARS = 50000;
 const EMPTY_STATE_TEXT = "No messages yet. Type something to start.";
+const LAST_MODEL_KEY = "yacgpt.lastModel";
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 640;
 const MAX_ATTACHMENTS = 4;
@@ -66,6 +67,11 @@ let modelsLoaded = false;
 let modelsError = false;
 let modelsLoading = false;
 let attachments = [];
+// The last prompt sent, recalled with the up arrow. Kept in memory only.
+let lastPrompt = null;
+// Characters the active agent adds to the conversation (system prompt, template
+// and document), learned from the last `prompt` event.
+let agentOverheadChars = null;
 
 function isNearBottom() {
   const distance =
@@ -204,6 +210,16 @@ function renderContext() {
   }
 
   const size = JSON.stringify(messages).length;
+
+  if (agentsUI.active() && agentOverheadChars !== null) {
+    // The real prompt also carries the system prompt and the document.
+    const count = messages.length + 1;
+    contextSummary.textContent =
+      `Sending ${count} messages · ${formatSize(size + agentOverheadChars)}` +
+      " · includes document";
+    return;
+  }
+
   const noun = messages.length === 1 ? "message" : "messages";
   const summary = trimmed
     ? `Sending the last ${messages.length} of ${conversation.length} messages`
@@ -265,25 +281,42 @@ function renderQueries() {
   queriesEmpty.hidden = queries.length > 0;
   queryList.replaceChildren();
 
-  // Newest first; the most recent query starts fully expanded.
+  // Newest first; the most recent query starts fully expanded unless the user
+  // has toggled it.
   [...queries].reverse().forEach((query, index) => {
     const item = document.createElement("details");
     item.className = "query-item";
-    if (index === 0) {
-      item.open = true;
-    }
+    item.open = query.open ?? index === 0;
 
     const summary = document.createElement("summary");
     summary.className = "query-item__summary";
-    summary.textContent = `POST /api/chat/stream · ${query.at.toLocaleTimeString()}`;
+    summary.addEventListener("click", () => {
+      query.open = !item.open;
+    });
 
-    item.append(summary);
+    const title = document.createElement("span");
+    title.textContent = `POST /api/chat/stream · ${query.at.toLocaleTimeString()}`;
+    summary.append(title);
+
+    if (query.body.agent_id) {
+      const chip = promptInspector.tokenChip(query.response);
+      if (chip) {
+        summary.append(chip);
+      }
+    }
+
+    // Agent chats show the prompt actually sent; plain chats show the request.
+    const requestBlock = query.prompt
+      ? promptInspector.renderBlock(query)
+      : renderQueryBlock(
+          "Request",
+          redactForLog(query.body),
+          "query-item__block--request",
+        );
+
     item.append(
-      renderQueryBlock(
-        "Request",
-        redactForLog(query.body),
-        "query-item__block--request",
-      ),
+      summary,
+      requestBlock,
       renderQueryBlock(
         "Response",
         query.response,
@@ -295,7 +328,7 @@ function renderQueries() {
 }
 
 function logQuery(body) {
-  const entry = { at: new Date(), body, response: null };
+  const entry = { at: new Date(), body, prompt: null, response: null };
   queries.push(entry);
   renderQueries();
   sidebarQueries.scrollTop = 0;
@@ -554,6 +587,45 @@ function redactForLog(body) {
   };
 }
 
+function readLastModel() {
+  try {
+    return localStorage.getItem(LAST_MODEL_KEY) || null;
+  } catch {
+    // Storage can be unavailable (private mode, blocked cookies).
+    return null;
+  }
+}
+
+function saveLastModel(id) {
+  try {
+    localStorage.setItem(LAST_MODEL_KEY, id);
+  } catch {
+    // Not being able to remember the model is not an error.
+  }
+}
+
+function isUnknownModel(id) {
+  // Only trust the catalogue when it was loaded and is not empty.
+  return (
+    modelsLoaded &&
+    !modelsError &&
+    availableModels.length > 0 &&
+    !availableModels.some((model) => model.id === id)
+  );
+}
+
+/**
+ * The model a new conversation starts with: the last one used, if it still
+ * exists, otherwise DEFAULT_MODEL, otherwise the first available model.
+ */
+function preferredModel() {
+  const last = readLastModel();
+  if (last && !isUnknownModel(last)) {
+    return last;
+  }
+  return defaultModel || availableModels[0]?.id || null;
+}
+
 function renderModelPicker() {
   modelValue.textContent = selectedModel || "Select model";
   modelButton.title = selectedModel ? `Model: ${selectedModel}` : "Select model";
@@ -641,8 +713,11 @@ async function loadModels() {
   }
 
   modelsLoaded = true;
-  if (!selectedModel && conversation.length === 0) {
-    selectedModel = defaultModel || availableModels[0]?.id || null;
+  if (
+    conversation.length === 0 &&
+    (!selectedModel || isUnknownModel(selectedModel))
+  ) {
+    selectedModel = preferredModel();
   }
   renderModelPicker();
 }
@@ -674,7 +749,7 @@ async function loadConfig() {
         ? config.default_model
         : null;
     if (conversation.length === 0) {
-      selectedModel = defaultModel || selectedModel;
+      selectedModel = preferredModel() || selectedModel;
     }
     renderModelPicker();
     renderContext();
@@ -756,6 +831,7 @@ async function sendMessage() {
       ]
     : text;
 
+  lastPrompt = text;
   input.value = "";
   sendButton.classList.remove("composer__send--sent");
   void sendButton.offsetWidth;
@@ -769,7 +845,7 @@ async function sendMessage() {
   clearAttachments();
   const version = conversation.version;
   const { messages, trimmed } = conversation.context(maxMessages);
-  const estimatedInputTokens = estimateTokens(
+  let estimatedInputTokens = estimateTokens(
     messages.map((message) => messageText(message)).join(""),
   );
   const requestModel = selectedModel || defaultModel;
@@ -844,12 +920,31 @@ async function sendMessage() {
           ) {
             if (!started) {
               started = true;
+              if (requestModel) {
+                // The model really answered: remember it for the next visit.
+                saveLastModel(requestModel);
+              }
               bubble.classList.remove("message--thinking");
               textNode.classList.add("message__text--markdown");
               textNode.textContent = "";
             }
             partial += payload.content;
             scheduleMarkdownRender(textNode, partial);
+          } else if (
+            payload &&
+            payload.type === "prompt" &&
+            Array.isArray(payload.messages)
+          ) {
+            // Agent chat: the exact messages the server sent to the model.
+            queryEntry.prompt = payload;
+            agentOverheadChars =
+              JSON.stringify(payload.messages).length -
+              JSON.stringify(messages).length;
+            estimatedInputTokens = estimateTokens(
+              promptInspector.toPlainText(payload),
+            );
+            renderQueries();
+            renderContext();
           } else if (payload && payload.type === "usage") {
             const inputTokens = Number(payload.prompt_tokens);
             const outputTokens = Number(payload.completion_tokens);
@@ -960,6 +1055,7 @@ function startNewChat() {
   conversation.clear();
   messageList.replaceChildren();
   contextNotice.hidden = true;
+  agentOverheadChars = null;
   clearAttachments();
 
   metrics.inputTokens = 0;
@@ -971,7 +1067,7 @@ function startNewChat() {
   renderQueries();
   renderContext();
 
-  selectedModel = defaultModel || availableModels[0]?.id || null;
+  selectedModel = preferredModel();
   renderModelPicker();
 
   setStreaming(false);
@@ -1176,6 +1272,25 @@ input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     form.requestSubmit();
+    return;
+  }
+
+  // Up arrow in an empty box recalls the last prompt. A box with text keeps its
+  // normal behaviour, so a draft is never overwritten.
+  if (
+    event.key === "ArrowUp" &&
+    !event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.isComposing &&
+    input.value === "" &&
+    lastPrompt !== null
+  ) {
+    event.preventDefault();
+    input.value = lastPrompt;
+    input.setSelectionRange(lastPrompt.length, lastPrompt.length);
+    updateSendButton();
   }
 });
 

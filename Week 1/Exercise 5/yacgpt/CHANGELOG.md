@@ -28,6 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent starts a new chat and shows an agent strip; messages send `agent_id`.
   Validation errors from FastAPI are now shown as readable text.
 
+- Stage 11: prompt inspector. Agent chats show the prompt actually sent to the
+  model in the sidebar, with a collapsible document, a **Copy prompt** button, a
+  `prompt_tokens` chip per entry and a context summary that includes the
+  document. Query entries now remember whether the user opened them.
+
+- The model picker remembers the last model used (in the browser, across
+  reloads and restarts) and starts new chats with it, overriding
+  `DEFAULT_MODEL`; a model that no longer exists falls back to the default.
+- Up arrow in an empty message box recalls the last prompt sent.
+
 ## [1.0.1] - 2026-11-30
 
 Markdown rendering for assistant replies.
