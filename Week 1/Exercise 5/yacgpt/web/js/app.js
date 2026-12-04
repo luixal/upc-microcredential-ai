@@ -67,8 +67,15 @@ let modelsLoaded = false;
 let modelsError = false;
 let modelsLoading = false;
 let attachments = [];
-// The last prompt sent, recalled with the up arrow. Kept in memory only.
-let lastPrompt = null;
+// Prompt history, navigated with the up and down arrows. Kept in memory only.
+// ``historyIndex`` is null while editing the draft, otherwise it points at an
+// entry of promptHistory. ``promptDraft`` is what was in the box when the
+// navigation started, so it is restored when moving past the newest prompt.
+const promptHistory = [];
+const MAX_PROMPT_HISTORY = 100;
+let historyIndex = null;
+let promptDraft = "";
+let settingHistoryText = false;
 // Characters the active agent adds to the conversation (system prompt, template
 // and document), learned from the last `prompt` event.
 let agentOverheadChars = null;
@@ -127,6 +134,25 @@ function appendMessage(kind, text, images = []) {
     scrollToBottom();
   }
   return item;
+}
+
+function rememberPrompt(text) {
+  if (promptHistory[promptHistory.length - 1] !== text) {
+    promptHistory.push(text);
+    if (promptHistory.length > MAX_PROMPT_HISTORY) {
+      promptHistory.shift();
+    }
+  }
+  historyIndex = null;
+  promptDraft = "";
+}
+
+function setHistoryText(text) {
+  settingHistoryText = true;
+  input.value = text;
+  input.setSelectionRange(text.length, text.length);
+  settingHistoryText = false;
+  updateSendButton();
 }
 
 function updateSendButton() {
@@ -831,7 +857,7 @@ async function sendMessage() {
       ]
     : text;
 
-  lastPrompt = text;
+  rememberPrompt(text);
   input.value = "";
   sendButton.classList.remove("composer__send--sent");
   void sendButton.offsetWidth;
@@ -1056,6 +1082,8 @@ function startNewChat() {
   messageList.replaceChildren();
   contextNotice.hidden = true;
   agentOverheadChars = null;
+  historyIndex = null;
+  promptDraft = "";
   clearAttachments();
 
   metrics.inputTokens = 0;
@@ -1275,26 +1303,55 @@ input.addEventListener("keydown", (event) => {
     return;
   }
 
-  // Up arrow in an empty box recalls the last prompt. A box with text keeps its
-  // normal behaviour, so a draft is never overwritten.
   if (
-    event.key === "ArrowUp" &&
-    !event.shiftKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !event.metaKey &&
-    !event.isComposing &&
-    input.value === "" &&
-    lastPrompt !== null
+    (event.key !== "ArrowUp" && event.key !== "ArrowDown") ||
+    event.shiftKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    event.isComposing ||
+    promptHistory.length === 0
   ) {
-    event.preventDefault();
-    input.value = lastPrompt;
-    input.setSelectionRange(lastPrompt.length, lastPrompt.length);
-    updateSendButton();
+    return;
   }
+
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    if (historyIndex === null) {
+      // Start navigating: keep whatever was in the box as the draft.
+      promptDraft = input.value;
+      historyIndex = promptHistory.length - 1;
+    } else if (historyIndex > 0) {
+      historyIndex -= 1;
+    }
+    setHistoryText(promptHistory[historyIndex]);
+    return;
+  }
+
+  // Down moves towards newer prompts, and past the newest one to the draft.
+  if (historyIndex === null) {
+    return;
+  }
+  event.preventDefault();
+  if (historyIndex < promptHistory.length - 1) {
+    historyIndex += 1;
+    setHistoryText(promptHistory[historyIndex]);
+    return;
+  }
+  const draft = promptDraft;
+  historyIndex = null;
+  promptDraft = "";
+  setHistoryText(draft);
 });
 
-input.addEventListener("input", updateSendButton);
+input.addEventListener("input", () => {
+  if (!settingHistoryText && historyIndex !== null) {
+    // Editing a recalled prompt turns it into the new draft.
+    historyIndex = null;
+    promptDraft = input.value;
+  }
+  updateSendButton();
+});
 
 sendButton.addEventListener("animationend", () => {
   sendButton.classList.remove("composer__send--sent");

@@ -7,7 +7,11 @@
  * which are only called at runtime, after both scripts have loaded.
  */
 const agentsUI = (() => {
-  const select = document.getElementById("agent-select");
+  const picker = document.getElementById("agent-picker");
+  const pickerButton = document.getElementById("agent-button");
+  const pickerValue = document.getElementById("agent-value");
+  const pickerMenu = document.getElementById("agent-menu");
+  const pickerOptions = document.getElementById("agent-options");
   const manageButton = document.getElementById("manage-agents");
   const strip = document.getElementById("agent-strip");
   const badge = document.getElementById("agent-badge");
@@ -73,20 +77,54 @@ const agentsUI = (() => {
     return data;
   }
 
-  function renderSelect() {
-    select.replaceChildren();
-    const none = document.createElement("option");
-    none.value = "";
-    none.textContent = "No agent";
-    select.append(none);
+  function setPickerOpen(open) {
+    pickerMenu.hidden = !open;
+    pickerButton.setAttribute("aria-expanded", String(open));
+    if (open) {
+      const selected = pickerOptions.querySelector('[aria-selected="true"]');
+      (selected || pickerOptions.firstElementChild)?.focus();
+    }
+  }
 
-    agents.forEach((agent) => {
-      const option = document.createElement("option");
-      option.value = agent.id;
-      option.textContent = agent.name;
-      select.append(option);
+  function renderPicker() {
+    const current = active();
+    pickerValue.textContent = current ? current.name : "No agent";
+    pickerButton.title = current ? `Agent: ${current.name}` : "Agent: No agent";
+    pickerButton.setAttribute(
+      "aria-label",
+      current ? `Agent: ${current.name}` : "Agent: No agent",
+    );
+
+    pickerOptions.replaceChildren();
+    const entries = [{ id: null, name: "No agent" }, ...agents];
+    entries.forEach((agent) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "agent-picker__option";
+      option.setAttribute("role", "option");
+      option.setAttribute(
+        "aria-selected",
+        String((agent.id ?? null) === activeId),
+      );
+
+      const name = document.createElement("span");
+      name.className = "agent-picker__option-name";
+      name.textContent = agent.name;
+      option.append(name);
+
+      if (agent.id) {
+        const meta = document.createElement("span");
+        meta.className = "agent-picker__option-meta";
+        meta.textContent = documentLabel(agent) ?? "No document";
+        option.append(meta);
+      }
+
+      option.addEventListener("click", () => {
+        setPickerOpen(false);
+        choose(agent.id ?? null);
+      });
+      pickerOptions.append(option);
     });
-    select.value = activeId ?? "";
   }
 
   function renderStrip() {
@@ -143,7 +181,7 @@ const agentsUI = (() => {
   }
 
   function renderAll() {
-    renderSelect();
+    renderPicker();
     renderStrip();
     renderList();
   }
@@ -370,10 +408,11 @@ const agentsUI = (() => {
       options.hasConversation() &&
       !window.confirm("Switching agent starts a new chat. Continue?")
     ) {
-      select.value = activeId ?? "";
+      renderPicker();
       return;
     }
     activeId = next;
+    setPickerOpen(false);
     renderAll();
     options.onSelect(active());
   }
@@ -395,7 +434,32 @@ const agentsUI = (() => {
   function init(userOptions) {
     options = { ...options, ...userOptions };
 
-    select.addEventListener("change", () => choose(select.value));
+    pickerButton.addEventListener("click", () => {
+      setPickerOpen(pickerMenu.hidden);
+    });
+    pickerMenu.addEventListener("keydown", (event) => {
+      const options = Array.from(
+        pickerOptions.querySelectorAll(".agent-picker__option"),
+      );
+      if (options.length === 0) {
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const index = options.indexOf(document.activeElement);
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        options[(index + step + options.length) % options.length].focus();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        setPickerOpen(false);
+        pickerButton.focus();
+      }
+    });
+    document.addEventListener("click", (event) => {
+      if (!pickerMenu.hidden && !picker.contains(event.target)) {
+        setPickerOpen(false);
+      }
+    });
     manageButton.addEventListener("click", openDialog);
     closeButton.addEventListener("click", () => dialog.close());
     newButton.addEventListener("click", () => {

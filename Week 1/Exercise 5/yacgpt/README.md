@@ -150,9 +150,11 @@ was just used.
 
 ### Prompt history
 
-In an empty message box, press the up arrow to bring back the last prompt you
-sent (it is kept in memory for the current page only). A box that already has
-text keeps its normal behaviour, so a draft is never overwritten.
+Press Up in the message box to walk back through the prompts you sent, and Down
+to move forward again. It works even when you have a draft: the draft is kept
+and comes back after the newest prompt, and when there was no draft you land on
+an empty box. Editing a recalled prompt turns it into the new draft. The history
+lives in memory for the current page only, but survives **New chat**.
 
 ### Images
 

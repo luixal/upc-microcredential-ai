@@ -219,9 +219,12 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - API errors are shown as a distinct error bubble and the UI stays usable.
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
-- Agents (`web/js/agents.js`, stage 10): a header `<select>` (default "No agent")
-  and a **Manage agents** button that opens a native `<dialog>` (focus trap,
-  Escape to close, focus returns to the opener). The dialog lists agents and has
+- Agents (`web/js/agents.js`, stage 10): a header agent picker (default "No
+  agent") built like the model picker — a pill button and a custom listbox, so
+  the open menu keeps the rounded style and highlights the selected agent, with
+  arrow keys, Escape and click-outside handling — plus a **Manage agents** button
+  that opens a native `<dialog>` (focus trap, Escape to close, focus returns to
+  the opener). The dialog lists agents and has
   a form for name, system prompt, template and document. The document is read
   with `file.text()` and uploaded as JSON. The form validates the same rules as
   the server (placeholders, `max_document_chars`, plain-text files) and shows
@@ -267,8 +270,11 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
   that starts streaming does. Models that Ollama reports as loaded get a green
   dot; other servers show plain dots. The catalogue is refetched after every
   reply (unless the menu is open) so the running dots stay current.
-- In an empty message box the up arrow recalls the last prompt sent (in memory
-  only, kept across **New chat**); with text in the box the key behaves normally.
+- Up/Down navigate the in-memory prompt history. Up saves the current draft and
+  moves towards older prompts; Down moves forward and, past the newest prompt,
+  restores the draft, or the empty box when there was none. Editing a recalled
+  prompt makes it the new draft. The history survives **New chat** but not a
+  reload.
 - The picture button at the left of the composer (or dropping files onto the
   chat) attaches up to four images. They are downscaled in the browser, shown as
   thumbnails, and sent as `image_url` parts with the next message. The button is
@@ -411,7 +417,7 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 
 | Decision | Rationale |
 | --- | --- |
-| Native `<dialog>` and `<select>` | Focus trap, Escape and accessibility for free, no extra code. |
+| Native `<dialog>`, custom agent picker | The dialog gets focus trap and Escape for free; a native select popup cannot keep the rounded style or highlight the selected agent, so the picker is a listbox like the model menu. |
 | `agents.js` owns agent state; `app.js` gets callbacks | Keeps `app.js` changes small; the two scripts only share `errorMessage` and `formatSize`. |
 | Document read in the browser and sent as JSON | Matches the backend; no multipart. |
 | Validation mirrors the server | Immediate feedback; the server remains the source of truth. |

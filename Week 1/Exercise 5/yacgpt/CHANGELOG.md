@@ -36,7 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The model picker remembers the last model used (in the browser, across
   reloads and restarts) and starts new chats with it, overriding
   `DEFAULT_MODEL`; a model that no longer exists falls back to the default.
-- Up arrow in an empty message box recalls the last prompt sent.
+- Prompt history: Up and Down walk through the prompts sent, even with a draft,
+  which is kept and restored at the end of the list (the empty box when there was
+  no draft). Editing a recalled prompt makes it the new draft.
+
+- The agent selector is now a custom listbox instead of a native `<select>`, so
+  the open menu keeps the rounded card style and highlights the selected agent,
+  with its document, and supports arrow keys, Escape and click-outside.
 
 ## [1.0.1] - 2026-11-30
 

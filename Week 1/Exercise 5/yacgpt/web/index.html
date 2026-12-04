@@ -22,12 +22,41 @@
               <h1>YACGPT</h1>
             </div>
             <div class="app__actions">
-              <label class="agent-select" for="agent-select">
-                <span class="agent-select__label">Agent</span>
-                <select id="agent-select" class="agent-select__control">
-                  <option value="">No agent</option>
-                </select>
-              </label>
+              <div class="agent-picker" id="agent-picker">
+                <button
+                  type="button"
+                  id="agent-button"
+                  class="agent-picker__button"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="agent-menu"
+                  aria-label="Agent: No agent"
+                >
+                  <span class="agent-picker__value" id="agent-value">No agent</span>
+                  <svg
+                    class="agent-picker__chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div
+                  class="agent-picker__menu"
+                  id="agent-menu"
+                  role="listbox"
+                  aria-label="Agents"
+                  hidden
+                >
+                  <div class="agent-picker__options" id="agent-options"></div>
+                </div>
+              </div>
               <button type="button" id="manage-agents" class="app__button">
                 Manage agents
               </button>
