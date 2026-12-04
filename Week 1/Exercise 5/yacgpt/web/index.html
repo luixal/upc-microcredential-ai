@@ -22,6 +22,15 @@
               <h1>YACGPT</h1>
             </div>
             <div class="app__actions">
+              <label class="agent-select" for="agent-select">
+                <span class="agent-select__label">Agent</span>
+                <select id="agent-select" class="agent-select__control">
+                  <option value="">No agent</option>
+                </select>
+              </label>
+              <button type="button" id="manage-agents" class="app__button">
+                Manage agents
+              </button>
               <button type="button" id="new-chat" class="app__button">
                 New chat
               </button>
@@ -37,13 +46,20 @@
             </div>
           </header>
 
+          <p class="agent-strip" id="agent-strip" role="status" hidden>
+            <span class="agent-strip__badge" id="agent-badge"></span>
+            <span class="agent-strip__hint" id="agent-hint"></span>
+          </p>
+
           <div class="empty-state" id="empty-state">
             <img
               class="empty-state__logo"
               src="/img/logo-full.svg"
               alt="YACGPT — Yet Another ChatGPT"
             />
-            <p class="empty-state__text">No messages yet. Type something to start.</p>
+            <p class="empty-state__text" id="empty-state-text">
+              No messages yet. Type something to start.
+            </p>
           </div>
           <ul class="messages" id="messages" aria-live="polite"></ul>
           <p class="context-notice" id="context-notice" role="status" hidden>
@@ -195,8 +211,81 @@
         </aside>
       </div>
     </div>
+
+    <dialog class="agent-dialog" id="agent-dialog" aria-labelledby="agent-dialog-title">
+      <div class="agent-dialog__panel">
+        <header class="agent-dialog__header">
+          <h2 id="agent-dialog-title">Agents</h2>
+          <button
+            type="button"
+            id="agent-dialog-close"
+            class="agent-dialog__close"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </header>
+
+        <div class="agent-dialog__body">
+          <nav class="agent-dialog__list" aria-label="Agents">
+            <button type="button" id="agent-new" class="app__button agent-dialog__new">
+              New agent
+            </button>
+            <ul id="agent-list" class="agent-list"></ul>
+          </nav>
+
+          <form class="agent-form" id="agent-form" novalidate>
+            <h3 id="agent-form-title">New agent</h3>
+
+            <label class="agent-form__field" for="agent-name">
+              <span>Name</span>
+              <input id="agent-name" type="text" maxlength="100" autocomplete="off" />
+            </label>
+
+            <label class="agent-form__field" for="agent-system-prompt">
+              <span>System prompt</span>
+              <textarea id="agent-system-prompt" rows="3" maxlength="4000"></textarea>
+            </label>
+
+            <label class="agent-form__field" for="agent-template">
+              <span>
+                Prompt template
+                <small>Must contain <code>{context}</code> and <code>{user_input}</code></small>
+              </span>
+              <textarea id="agent-template" rows="8" maxlength="8000"></textarea>
+            </label>
+
+            <div class="agent-form__field">
+              <span id="agent-document-label">Document</span>
+              <p class="agent-form__document" id="agent-document-info">No document yet.</p>
+              <div class="agent-form__document-actions">
+                <input
+                  id="agent-file"
+                  type="file"
+                  accept=".txt,.md,.markdown,text/plain,text/markdown"
+                  aria-labelledby="agent-document-label"
+                />
+                <button type="button" id="agent-document-remove" class="app__button" hidden>
+                  Remove document
+                </button>
+              </div>
+            </div>
+
+            <p class="agent-form__message" id="agent-form-message" role="alert" hidden></p>
+
+            <div class="agent-form__actions">
+              <button type="button" id="agent-delete" class="app__button agent-form__delete" hidden>
+                Delete
+              </button>
+              <button type="submit" id="agent-save" class="agent-form__save">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </dialog>
     <script src="/js/conversation.js"></script>
     <script src="/js/markdown.js"></script>
+    <script src="/js/agents.js"></script>
     <script src="/js/app.js"></script>
   </body>
 </html>

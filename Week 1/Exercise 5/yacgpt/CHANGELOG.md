@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker: the image creates `/app/data` for the non-root user and Compose
   mounts the named volume `yacgpt-data` so agents survive restarts and rebuilds.
 
+- Stage 10: agents in the UI. Header agent selector and a "Manage agents" dialog
+  to create, edit and delete agents and to upload their text document, with
+  client-side validation (placeholders, document size and type). Choosing an
+  agent starts a new chat and shows an agent strip; messages send `agent_id`.
+  Validation errors from FastAPI are now shown as readable text.
+
 ## [1.0.1] - 2026-11-30
 
 Markdown rendering for assistant replies.

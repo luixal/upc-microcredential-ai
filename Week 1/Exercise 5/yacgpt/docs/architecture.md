@@ -47,6 +47,7 @@ web/
   css/style.css    responsive chat layout
   js/conversation.js  in-memory history and context trimming
   js/markdown.js   dependency-free Markdown renderer for assistant replies
+  js/agents.js     agent selector, active-agent strip and "Manage agents" dialog
   js/app.js        streaming renderer, details sidebar, metrics, Stop button
 tests/
   test_health.py   /health and static routes
@@ -217,6 +218,20 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - API errors are shown as a distinct error bubble and the UI stays usable.
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
+- Agents (`web/js/agents.js`, stage 10): a header `<select>` (default "No agent")
+  and a **Manage agents** button that opens a native `<dialog>` (focus trap,
+  Escape to close, focus returns to the opener). The dialog lists agents and has
+  a form for name, system prompt, template and document. The document is read
+  with `file.text()` and uploaded as JSON. The form validates the same rules as
+  the server (placeholders, `max_document_chars`, plain-text files) and shows
+  server errors; FastAPI validation lists are flattened by `errorMessage`.
+  Agent and document names are rendered with `textContent`.
+- Choosing an agent starts a new chat (with a confirmation when a conversation
+  is in progress). An agent strip shows `name · document (size)`, or a hint when
+  the agent has no document. Requests carry `agent_id` and the raw history; the
+  client never builds the filled prompt. The image button is disabled while an
+  agent is active. Deleting the active agent falls back to "No agent". The
+  selection is not persisted across reloads.
 - Assistant replies are rendered as Markdown by a dependency-free renderer
   (`web/js/markdown.js`): headings, lists, tables, quotes, links and fenced code
   blocks with a copy button. Raw HTML is escaped and links are restricted to
@@ -373,8 +388,18 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Store opens lazily | Chat requests without an agent never create the database. |
 | Images rejected with agents | The template only covers text; revisited in a later stage. |
 
+## Stage 10 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Native `<dialog>` and `<select>` | Focus trap, Escape and accessibility for free, no extra code. |
+| `agents.js` owns agent state; `app.js` gets callbacks | Keeps `app.js` changes small; the two scripts only share `errorMessage` and `formatSize`. |
+| Document read in the browser and sent as JSON | Matches the backend; no multipart. |
+| Validation mirrors the server | Immediate feedback; the server remains the source of truth. |
+| `errorMessage` flattens FastAPI validation lists | Stage 08's default 422 format shows as readable text everywhere. |
+| New chat on agent switch | The context (system prompt and document) changes with the agent. |
+
 ## Planned changes
 
-- Stage 10: agent selector and management dialog.
 - Stage 11: prompt inspector in the sidebar.
 - Stage 12: hardening.

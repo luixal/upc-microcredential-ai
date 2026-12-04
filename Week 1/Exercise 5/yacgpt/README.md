@@ -4,13 +4,13 @@ Yet Another ChatGPT: a small ChatGPT-like web app plus a FastAPI API layer that
 sits between the web UI and any OpenAI-compatible model server (Ollama by
 default).
 
-The project is built stage by stage. **Current state (stage 09):** the composer
+The project is built stage by stage. **Current state (stage 10):** the composer
 has a model picker fed by the model server's catalogue, the UI keeps the
 conversation in memory and sends the whole history with every request, a details
 sidebar shows token counters and the request/response log, images can be
 attached, and assistant replies are rendered as Markdown. The API can also store
 agents (name, system prompt, prompt template, one text document) and chat with
-them; the UI for agents comes in the next stages.
+them from the page; the prompt inspector comes next.
 
 ## Requirements
 
@@ -234,6 +234,20 @@ Modelfile) or keep documents short.
 With Docker Compose the database lives in the named volume `yacgpt-data`
 (mounted at `/app/data`), so agents survive rebuilds and `docker compose down`.
 `docker compose down -v` deletes them.
+
+### Agents in the UI
+
+The header has an **Agent** selector (default "No agent") and a **Manage agents**
+button. The dialog lists agents and lets you create, edit and delete them: name,
+system prompt, prompt template (prefilled with the default one) and a `.txt` or
+`.md` document that is read in the browser and uploaded. Templates must contain
+`{context}` and `{user_input}`, and documents are checked against
+`MAX_DOCUMENT_CHARS` before uploading.
+
+Picking an agent starts a new chat (asking first if one is in progress) and shows
+a strip with the agent and its document. Messages then include `agent_id`, so the
+server fills the template with the whole document on every turn. Images are
+disabled while an agent is active, and a reload starts with "No agent".
 
 ## Tests
 

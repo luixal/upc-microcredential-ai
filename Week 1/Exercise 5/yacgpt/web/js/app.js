@@ -4,6 +4,7 @@ const sendButton = document.getElementById("send-button");
 const messageList = document.getElementById("messages");
 const newChatButton = document.getElementById("new-chat");
 const emptyState = document.getElementById("empty-state");
+const emptyStateText = document.getElementById("empty-state-text");
 const contextNotice = document.getElementById("context-notice");
 
 const toggleSidebarButton = document.getElementById("toggle-sidebar");
@@ -40,6 +41,8 @@ const EVENT_SEPARATOR = /\r?\n\r?\n/;
 const AUTO_SCROLL_THRESHOLD = 48;
 const DEFAULT_MAX_MESSAGES = 50;
 const DEFAULT_MAX_MESSAGE_CHARS = 8000;
+const DEFAULT_MAX_DOCUMENT_CHARS = 50000;
+const EMPTY_STATE_TEXT = "No messages yet. Type something to start.";
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 640;
 const MAX_ATTACHMENTS = 4;
@@ -54,6 +57,8 @@ let controller = null;
 let autoScroll = true;
 let maxMessages = DEFAULT_MAX_MESSAGES;
 let maxMessageChars = DEFAULT_MAX_MESSAGE_CHARS;
+let maxDocumentChars = DEFAULT_MAX_DOCUMENT_CHARS;
+let defaultPromptTemplate = "";
 let availableModels = [];
 let defaultModel = null;
 let selectedModel = null;
@@ -74,6 +79,17 @@ function scrollToBottom() {
 
 function updateEmptyState() {
   emptyState.hidden = messageList.children.length > 0;
+
+  const agent = agentsUI.active();
+  if (!agent) {
+    emptyStateText.textContent = EMPTY_STATE_TEXT;
+  } else if (agent.document_name) {
+    emptyStateText.textContent =
+      `Chatting with ${agent.name}. Ask a question about ${agent.document_name}.`;
+  } else {
+    emptyStateText.textContent =
+      `Chatting with ${agent.name}. It has no document yet: add one in Manage agents.`;
+  }
 }
 
 function appendMessage(kind, text, images = []) {
@@ -124,6 +140,12 @@ function setStreaming(streaming) {
 function errorMessage(data, status) {
   if (data && typeof data.detail === "string") {
     return data.detail;
+  }
+  if (data && Array.isArray(data.detail) && data.detail.length > 0) {
+    // FastAPI validation errors: [{loc: [...], msg: "Value error, ..."}].
+    return data.detail
+      .map((entry) => String(entry.msg ?? "Invalid value").replace(/^Value error, /, ""))
+      .join(" ");
   }
   return `Request failed (HTTP ${status}).`;
 }
@@ -439,7 +461,7 @@ function clearAttachments() {
 
 async function addImageFiles(files) {
   if (imageButton.disabled) {
-    appendMessage("error", "The selected model does not support images.");
+    appendMessage("error", `${imageDisabledReason() ?? "Images are not available"}.`);
     return;
   }
 
@@ -477,19 +499,26 @@ async function addImageFiles(files) {
   renderAttachments();
 }
 
-function updateImageSupport() {
+function imageDisabledReason() {
+  if (agentsUI.active()) {
+    return "Images are not supported with agents yet";
+  }
   const model = availableModels.find((entry) => entry.id === selectedModel);
-  const supported = model ? model.supports_images : null;
-  const label =
-    supported === false
-      ? "The selected model does not support images"
-      : "Attach image";
+  if (model && model.supports_images === false) {
+    return "The selected model does not support images";
+  }
+  return null;
+}
 
-  imageButton.disabled = supported === false;
+function updateImageSupport() {
+  const reason = imageDisabledReason();
+  const label = reason ?? "Attach image";
+
+  imageButton.disabled = reason !== null;
   imageButton.title = label;
   imageButton.setAttribute("aria-label", label);
 
-  if (supported === false && attachments.length > 0) {
+  if (reason !== null && attachments.length > 0) {
     clearAttachments();
   }
 }
@@ -634,6 +663,12 @@ async function loadConfig() {
     ) {
       maxMessageChars = config.max_message_chars;
     }
+    if (Number.isInteger(config.max_document_chars) && config.max_document_chars > 0) {
+      maxDocumentChars = config.max_document_chars;
+    }
+    if (typeof config.default_prompt_template === "string") {
+      defaultPromptTemplate = config.default_prompt_template;
+    }
     defaultModel =
       typeof config.default_model === "string" && config.default_model
         ? config.default_model
@@ -741,6 +776,12 @@ async function sendMessage() {
   const requestBody = { messages };
   if (selectedModel) {
     requestBody.model = selectedModel;
+  }
+  const agent = agentsUI.active();
+  if (agent) {
+    // The server builds the real prompt from the agent; the client only sends
+    // the raw conversation.
+    requestBody.agent_id = agent.id;
   }
   contextNotice.hidden = !trimmed;
   renderContext();
@@ -936,6 +977,12 @@ function startNewChat() {
   setStreaming(false);
   updateEmptyState();
   input.focus();
+}
+
+function handleAgentSelected() {
+  // Another agent means another context, so the conversation starts over.
+  startNewChat();
+  updateImageSupport();
 }
 
 function setSidebarOpen(open) {
@@ -1144,6 +1191,16 @@ renderContext();
 setSidebarOpen(true);
 renderModelPicker();
 renderAttachments();
+agentsUI.init({
+  getDefaultTemplate: () => defaultPromptTemplate,
+  getMaxDocumentChars: () => maxDocumentChars,
+  hasConversation: () => conversation.length > 0 || controller !== null,
+  onSelect: handleAgentSelected,
+  onRefresh: () => {
+    updateEmptyState();
+    updateImageSupport();
+  },
+});
 loadConfig();
 loadModels();
 updateEmptyState();
