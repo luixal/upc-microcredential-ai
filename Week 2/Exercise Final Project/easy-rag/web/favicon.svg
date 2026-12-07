@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Easy RAG">
+  <defs>
+    <linearGradient id="favicon-gradient" x1="16" y1="12" x2="112" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a08df7" />
+      <stop offset="0.55" stop-color="#7a64e8" />
+      <stop offset="1" stop-color="#5a46cc" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M64 8C94 8 118 29 118 58C118 87 94 108 64 108C58 108 52 107 46.5 105L22 122L29 97C16 88 10 74 10 58C10 29 34 8 64 8Z"
+    fill="url(#favicon-gradient)"
+  />
+  <g
+    transform="translate(64 59) rotate(-8) scale(1.75) translate(-24 -49)"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="6.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d="M10 52C20 50 34 50 36 44C36 34 26 30 18 34C8 38 6 56 14 64C22 72 34 68 40 62" />
+  </g>
+</svg>

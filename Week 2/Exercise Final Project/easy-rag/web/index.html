@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Easy RAG</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <div class="app__body">
+        <main class="chat">
+          <header class="chat__header">
+            <div class="app__brand">
+              <img
+                class="app__brand-mark"
+                src="/img/logo-mark.svg"
+                alt=""
+                aria-hidden="true"
+              />
+              <h1>Easy RAG</h1>
+            </div>
+            <div class="app__actions">
+              <div class="agent-picker" id="agent-picker">
+                <button
+                  type="button"
+                  id="agent-button"
+                  class="agent-picker__button"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="agent-menu"
+                  aria-label="Agent: No agent"
+                >
+                  <span class="agent-picker__value" id="agent-value">No agent</span>
+                  <svg
+                    class="agent-picker__chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div
+                  class="agent-picker__menu"
+                  id="agent-menu"
+                  role="listbox"
+                  aria-label="Agents"
+                  hidden
+                >
+                  <div class="agent-picker__options" id="agent-options"></div>
+                </div>
+              </div>
+              <button type="button" id="manage-agents" class="app__button">
+                Manage agents
+              </button>
+              <button type="button" id="new-chat" class="app__button">
+                New chat
+              </button>
+              <button
+                type="button"
+                id="toggle-sidebar"
+                class="app__button"
+                aria-expanded="true"
+                aria-controls="sidebar"
+              >
+                Hide details
+              </button>
+            </div>
+          </header>
+
+          <p class="agent-strip" id="agent-strip" role="status" hidden>
+            <span class="agent-strip__badge" id="agent-badge"></span>
+            <span class="agent-strip__hint" id="agent-hint"></span>
+          </p>
+
+          <div class="empty-state" id="empty-state">
+            <img
+              class="empty-state__logo"
+              src="/img/logo-full.svg"
+              alt="Easy RAG — chat with your documents"
+            />
+            <p class="empty-state__text" id="empty-state-text">
+              No messages yet. Type something to start.
+            </p>
+          </div>
+          <ul class="messages" id="messages" aria-live="polite"></ul>
+          <p class="context-notice" id="context-notice" role="status" hidden>
+            Older messages are no longer included in the context.
+          </p>
+          <form class="composer" id="composer">
+            <div class="attachments" id="attachments" hidden></div>
+            <div class="composer__row">
+              <div class="composer__field">
+                <button
+                  type="button"
+                  id="image-button"
+                  class="composer__image-button"
+                  aria-label="Attach image"
+                  title="Attach image"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="4" />
+                    <circle cx="9" cy="9" r="1.6" />
+                    <path d="m21 15-4.2-4.2a2 2 0 0 0-2.8 0L6 19" />
+                  </svg>
+                </button>
+                <input
+                  type="file"
+                  id="image-input"
+                  accept="image/*"
+                  multiple
+                  hidden
+                />
+                <textarea
+                  id="message-input"
+                  class="composer__input"
+                  rows="1"
+                  placeholder="Type a message and press Enter"
+                  aria-label="Message"
+                ></textarea>
+                <div class="model-picker" id="model-picker">
+                  <button
+                    type="button"
+                    id="model-button"
+                    class="model-picker__button"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    aria-controls="model-menu"
+                    aria-label="Select model"
+                  >
+                    <span class="model-picker__value" id="model-value">Model</span>
+                    <svg
+                      class="model-picker__chevron"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div
+                    class="model-picker__menu"
+                    id="model-menu"
+                    role="listbox"
+                    aria-label="Available models"
+                    hidden
+                  >
+                    <p class="model-picker__status" id="model-status">
+                      Loading models…
+                    </p>
+                    <div class="model-picker__options" id="model-options"></div>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="submit"
+                id="send-button"
+                class="composer__send composer__send--idle"
+                aria-label="Send message"
+                title="Send message"
+              >
+                <svg
+                  class="composer__send-icon composer__send-icon--send"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M22 2 11 13" />
+                  <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
+                </svg>
+                <svg
+                  class="composer__send-icon composer__send-icon--stop"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                </svg>
+              </button>
+            </div>
+          </form>
+        </main>
+
+        <aside class="sidebar" id="sidebar" aria-label="Conversation details">
+          <div
+            class="sidebar__resizer"
+            id="sidebar-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize details panel"
+            tabindex="0"
+          ></div>
+          <div class="sidebar__header">
+            <div class="token-counters">
+              <div class="token-counters__item">
+                <span class="token-counters__label">Input tokens</span>
+                <strong class="token-counters__value" id="input-tokens">0</strong>
+              </div>
+              <div class="token-counters__item">
+                <span class="token-counters__label">Output tokens</span>
+                <strong class="token-counters__value" id="output-tokens">0</strong>
+              </div>
+            </div>
+            <p class="sidebar__hint" id="tokens-hint" hidden>
+              Counts marked ~ are estimated from text length.
+            </p>
+            <p class="sidebar__hint" id="context-summary">No context yet.</p>
+          </div>
+
+          <div class="sidebar__queries" id="sidebar-queries">
+            <p class="sidebar__hint" id="queries-empty">No queries yet.</p>
+            <div class="query-list" id="query-list"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <dialog class="agent-dialog" id="agent-dialog" aria-labelledby="agent-dialog-title">
+      <div class="agent-dialog__panel">
+        <header class="agent-dialog__header">
+          <h2 id="agent-dialog-title">Agents</h2>
+          <button
+            type="button"
+            id="agent-dialog-close"
+            class="agent-dialog__close"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </header>
+
+        <div class="agent-dialog__body">
+          <nav class="agent-dialog__list" aria-label="Agents">
+            <button type="button" id="agent-new" class="app__button agent-dialog__new">
+              New agent
+            </button>
+            <ul id="agent-list" class="agent-list"></ul>
+          </nav>
+
+          <form class="agent-form" id="agent-form" novalidate>
+            <h3 id="agent-form-title">New agent</h3>
+
+            <label class="agent-form__field" for="agent-name">
+              <span>Name</span>
+              <input id="agent-name" type="text" maxlength="100" autocomplete="off" />
+            </label>
+
+            <label class="agent-form__field" for="agent-system-prompt">
+              <span>System prompt</span>
+              <textarea id="agent-system-prompt" rows="3" maxlength="4000"></textarea>
+            </label>
+
+            <label class="agent-form__field" for="agent-template">
+              <span>
+                Prompt template
+                <small>Must contain <code>{context}</code> and <code>{user_input}</code></small>
+              </span>
+              <textarea id="agent-template" rows="8" maxlength="8000"></textarea>
+            </label>
+
+            <div class="agent-form__field">
+              <span id="agent-document-label">Document</span>
+              <p class="agent-form__document" id="agent-document-info">No document yet.</p>
+              <div class="agent-form__document-actions">
+                <input
+                  id="agent-file"
+                  type="file"
+                  accept=".txt,.md,.markdown,text/plain,text/markdown"
+                  aria-labelledby="agent-document-label"
+                />
+                <button type="button" id="agent-document-remove" class="app__button" hidden>
+                  Remove document
+                </button>
+              </div>
+            </div>
+
+            <p class="agent-form__message" id="agent-form-message" role="alert" hidden></p>
+
+            <div class="agent-form__actions">
+              <button type="button" id="agent-delete" class="app__button agent-form__delete" hidden>
+                Delete
+              </button>
+              <button type="submit" id="agent-save" class="agent-form__save">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </dialog>
+    <script src="/js/conversation.js"></script>
+    <script src="/js/markdown.js"></script>
+    <script src="/js/agents.js"></script>
+    <script src="/js/inspector.js"></script>
+    <script src="/js/app.js"></script>
+  </body>
+</html>
