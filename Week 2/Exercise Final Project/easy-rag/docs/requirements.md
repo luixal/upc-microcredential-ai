@@ -44,10 +44,18 @@ Baseline (stage details live in `docs/stages/`):
 - **FR-6** Errors from the model server (unreachable, auth failure, timeout) are
   reported to the UI with a clear message; the app must not crash.
 - **FR-7** A health endpoint (`GET /health`) reports that the service is up.
-- **FR-8** The user can create agents (a name, a system prompt, a prompt template with
-  `{context}` and `{user_input}` gaps and one plain-text document) and chat with them;
-  agents are stored persistently on the server.
+- **FR-8** The user can create agents (a name, a system prompt and a prompt template
+  with `{context}` and `{user_input}` gaps) and chat with them; each agent has a
+  collection of documents (FR-10) and is stored persistently on the server.
 - **FR-9** The user can attach images to a message when the selected model supports them.
+- **FR-10** The user can upload several documents to an agent; they are converted to
+  Markdown, chunked and stored as embeddings in the agent's collection.
+- **FR-11** An agent's answers are grounded on the chunks retrieved for the question,
+  and the reply shows the sources with a link to the original documents.
+- **FR-12** When no retrieved chunk is relevant enough, the assistant says it does not
+  know instead of inventing an answer.
+- **FR-13** Chunking and retrieval (strategy, size, overlap, heading level, top-K and
+  threshold) can be set globally through environment variables and overridden per agent.
 
 Planned for later stages (do not implement until requested): persistent chat
 history, multiple conversations, user authentication.
@@ -72,6 +80,9 @@ history, multiple conversations, user authentication.
 | `MODELS_API_KEY` | API key for that server (may be empty for Ollama) | _(empty)_ |
 | `DEFAULT_MODEL` | Model preselected in the UI | _(none)_ |
 | `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
+| `EMBED_MODEL` | Embedding model used for retrieval | `nomic-embed-text` |
+| `EMBEDDINGS_API_URL` | Embeddings endpoint base URL (empty = `MODELS_API_URL`) | _(empty)_ |
+| `EMBEDDINGS_API_KEY` | Embeddings API key (empty = `MODELS_API_KEY`) | _(empty)_ |
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |

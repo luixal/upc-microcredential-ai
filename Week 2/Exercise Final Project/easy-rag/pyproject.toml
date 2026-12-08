@@ -13,12 +13,17 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pydantic-settings>=2.4",
     "httpx>=0.27",
+    "collections-manager",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
 ]
+
+[tool.uv.sources]
+# The course utility, vendored unchanged in libs/ (CC BY-NC-SA 4.0).
+collections-manager = { path = "libs/collections-manager", editable = true }
 
 [tool.hatch.version]
 path = "app/__init__.py"

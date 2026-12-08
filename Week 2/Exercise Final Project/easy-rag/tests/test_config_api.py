@@ -38,6 +38,7 @@ def test_public_config_never_exposes_secrets() -> None:
     client = build_client(
         models_api_key="super-secret-key",
         models_api_url="http://internal.example/v1",
+        embeddings_api_key="embed-secret",
         default_model="llama3",
     )
 
@@ -52,6 +53,7 @@ def test_public_config_never_exposes_secrets() -> None:
         "max_document_chars",
     }
     assert "super-secret-key" not in response.text
+    assert "embed-secret" not in response.text
     assert "internal.example" not in response.text
 
 

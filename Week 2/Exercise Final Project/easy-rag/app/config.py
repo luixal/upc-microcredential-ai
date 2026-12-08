@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     default_model: str | None = None
     request_timeout: float = Field(default=120.0, gt=0)
 
+    # Embeddings for retrieval (an OpenAI-compatible /embeddings endpoint).
+    # An empty URL or key falls back to the chat model server settings.
+    embed_model: str = "nomic-embed-text"
+    embeddings_api_url: str = ""
+    embeddings_api_key: SecretStr = SecretStr("")
+
     # Request limits.
     max_messages: int = Field(default=50, ge=1)
     max_message_chars: int = Field(default=8000, ge=1)

@@ -9,6 +9,9 @@ ENV_VARS = (
     "MODELS_API_KEY",
     "DEFAULT_MODEL",
     "REQUEST_TIMEOUT",
+    "EMBED_MODEL",
+    "EMBEDDINGS_API_URL",
+    "EMBEDDINGS_API_KEY",
     "MAX_MESSAGES",
     "MAX_MESSAGE_CHARS",
     "DATA_DIR",
@@ -33,6 +36,9 @@ def test_defaults() -> None:
     assert settings.models_api_key.get_secret_value() == ""
     assert settings.default_model is None
     assert settings.request_timeout == 120.0
+    assert settings.embed_model == "nomic-embed-text"
+    assert settings.embeddings_api_url == ""
+    assert settings.embeddings_api_key.get_secret_value() == ""
     assert settings.max_messages == 50
     assert settings.max_message_chars == 8000
     assert settings.data_dir == Path("./data")
@@ -49,6 +55,9 @@ def test_values_are_overridden_by_environment(
     monkeypatch.setenv("MODELS_API_KEY", "secret-key")
     monkeypatch.setenv("DEFAULT_MODEL", "llama3")
     monkeypatch.setenv("REQUEST_TIMEOUT", "5.5")
+    monkeypatch.setenv("EMBED_MODEL", "other-embed")
+    monkeypatch.setenv("EMBEDDINGS_API_URL", "http://embed:8080/v1")
+    monkeypatch.setenv("EMBEDDINGS_API_KEY", "embed-key")
     monkeypatch.setenv("MAX_MESSAGES", "3")
     monkeypatch.setenv("MAX_MESSAGE_CHARS", "120")
     monkeypatch.setenv("DATA_DIR", "/srv/easy-rag")
@@ -63,6 +72,9 @@ def test_values_are_overridden_by_environment(
     assert settings.models_api_key.get_secret_value() == "secret-key"
     assert settings.default_model == "llama3"
     assert settings.request_timeout == 5.5
+    assert settings.embed_model == "other-embed"
+    assert settings.embeddings_api_url == "http://embed:8080/v1"
+    assert settings.embeddings_api_key.get_secret_value() == "embed-key"
     assert settings.max_messages == 3
     assert settings.max_message_chars == 120
     assert settings.data_dir == Path("/srv/easy-rag")

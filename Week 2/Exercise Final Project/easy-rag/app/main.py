@@ -14,6 +14,7 @@ from app.routers.agents import router as agents_router
 from app.routers.config import router as config_router
 from app.routers.models import router as models_router
 from app.services.llm_client import ModelServerError
+from app.static_files import SafeStaticFiles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -57,6 +58,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(config_router)
     app.include_router(models_router)
     app.include_router(agents_router)
+
+    # Uploaded documents (created on first upload; the app boots without it).
+    app.mount(
+        "/static",
+        SafeStaticFiles(
+            directory=Path(settings.data_dir) / "static", check_dir=False
+        ),
+        name="static",
+    )
 
     # Mounted last so it cannot shadow API routes.
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

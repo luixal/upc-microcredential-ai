@@ -14,6 +14,10 @@ services:
       MAX_MESSAGES: ${MAX_MESSAGES:-50}
       MAX_MESSAGE_CHARS: ${MAX_MESSAGE_CHARS:-8000}
       MAX_DOCUMENT_CHARS: ${MAX_DOCUMENT_CHARS:-50000}
+      # Embeddings for retrieval, overridable from .env or the shell.
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      EMBEDDINGS_API_URL: ${EMBEDDINGS_API_URL:-}
+      EMBEDDINGS_API_KEY: ${EMBEDDINGS_API_KEY:-}
       # Fixed inside the container: it must match the volume mount below.
       DATA_DIR: /app/data
     volumes:

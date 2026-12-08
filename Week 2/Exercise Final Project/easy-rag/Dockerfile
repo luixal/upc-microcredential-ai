@@ -15,6 +15,9 @@ RUN groupadd --system --gid 1000 easyrag \
 
 # Dependencies first so code changes do not invalidate the install layer.
 COPY pyproject.toml README.md ./
+# The vendored course utility, installed before the app that depends on it.
+COPY libs ./libs
+RUN pip install ./libs/collections-manager
 COPY app ./app
 RUN pip install .
 

@@ -18,6 +18,9 @@ agents feature: the server now keeps one piece of state, a SQLite database with
 the agents (name, system prompt, prompt template and one text document).
 Stage 09 lets a chat name an agent: the server builds the real prompt from the
 agent and the conversation. Conversations are still held by the browser only.
+Stage 12 starts retrieval: the app talks to the course's ``collections-manager``
+through a single adapter, embeds with an OpenAI-compatible ``/embeddings``
+endpoint, and serves uploaded documents safely under ``/static``.
 
 ## Structure
 
@@ -30,6 +33,7 @@ app/
   __main__.py      `python -m app` entry point: uvicorn on HOST/PORT
   prompts.py       prompt template placeholders and the default template
   dependencies.py  shared FastAPI dependencies (get_llm_client, get_agent_store)
+  static_files.py  /static for uploaded documents, with safe headers
   routers/
     chat.py        POST /api/chat and /api/chat/stream, SSE encoding, limits
     config.py      GET /api/config (public limits, default model and template)
@@ -39,6 +43,8 @@ app/
     llm_client.py  async httpx client, SSE parsing, ChatStream, ModelServerError
     agents.py      AgentStore: sqlite3 persistence for agents and documents
     prompting.py   fill_template and build_agent_messages (agent prompts)
+    embeddings.py  synchronous client for OpenAI-compatible /embeddings
+    vectors.py     adapter around collections-manager; the only Chroma-aware module
 web/
   index.html       chat page: history list, textarea, send/stop, new chat
   favicon.svg      brand mark as the browser favicon
@@ -61,6 +67,11 @@ tests/
   test_agent_documents.py  document upload, replace, delete and limits
   test_prompting.py  template filling and agent message building
   test_agent_chat.py  chat with an agent: upstream prompt, prompt event, errors
+  test_embeddings.py  embeddings client, errors and credential handling
+  test_vectors.py  vector store adapter: ranking, threshold, persistence, destroy
+  test_static.py   /static headers, attachments and path traversal
+  conftest.py      removes app env variables before each test
+  fakes.py         deterministic FakeEmbedder for tests
 docs/              requirements, architecture, roadmap, stages
 ```
 
@@ -79,6 +90,8 @@ with an `lru_cache`d `get_settings()` accessor. Rules:
 - An empty `DEFAULT_MODEL` is normalised to `None`; an empty `MODELS_API_KEY`
   stays an empty secret.
 - `LOG_LEVEL` accepts `debug|info|warning|error|critical` case-insensitively.
+- Embeddings: `EMBED_MODEL` (default `nomic-embed-text`), `EMBEDDINGS_API_URL` and
+  `EMBEDDINGS_API_KEY`, which fall back to the chat server URL and key when empty.
 - Request limits: `MAX_MESSAGES` (default 50) and `MAX_MESSAGE_CHARS`
   (default 8000), both >= 1, are enforced on every chat request and exposed to
   the UI by `GET /api/config`.
@@ -434,6 +447,44 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Token chip only on agent entries | Plain chats keep the stage 06 look. |
 | Everything rendered with `textContent` | Documents can contain HTML or scripts. |
 
+## Retrieval foundations (stage 12)
+
+- **Dependency:** the course utility `collections-manager` is vendored unchanged
+  in `libs/collections-manager` (CC BY-NC-SA 4.0) and used as a path dependency
+  (`uv` through `[tool.uv.sources]`; with plain `pip`, install the library first).
+  The Docker image installs the library before the app.
+- **Embeddings** (`app/services/embeddings.py`): synchronous httpx client for
+  `POST {base}/embeddings`, with our own `embedding_function` passed to the
+  library so environment variables are still read only in `app/config.py`.
+  Errors are mapped like model server errors (502/504).
+- **Adapter** (`app/services/vectors.py`): the only module that imports
+  `collections_manager`/Chroma. One persistent cosine collection per agent in
+  `DATA_DIR/collections/<agent_id>/`, opened lazily and cached. `destroy` also
+  clears Chroma's in-process system cache before removing the folder, so a
+  re-created collection starts empty.
+- **Static files:** `DATA_DIR/static` is mounted at `/static` before the web
+  mount, created lazily (`check_dir=False`). Every response carries
+  `X-Content-Type-Options: nosniff`; HTML, SVG and XML are served as attachments;
+  Markdown and text as `text/plain`.
+- **Tests** use a deterministic `FakeEmbedder`, so no test needs Ollama, and an
+  autouse fixture removes the developer's `.env` variables leaked by the vendored
+  library's `load_dotenv()` at import time.
+
+## Stage 12 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Vendor `collections-manager` in `libs/` | The build must not depend on another checkout; the license travels with the copy. |
+| Pass our own embedding function | The library's default reads its own environment variables; ours keeps `app/config.py` as the only env reader. |
+| Chroma isolation in one adapter | The engine can be replaced by rewriting one module. |
+| Collection per agent | Deleting the agent is a folder operation; no delete API is needed. |
+| Clear Chroma's system cache on destroy | Chroma caches systems by path, so a removed folder could otherwise come back with old chunks. |
+| `/static` served with safe headers | Uploaded documents are user content and must not run in our origin. |
+
 ## Planned changes
 
-- Stage 12: hardening.
+- Stage 13: per-agent chunking and retrieval settings, documents table.
+- Stage 14: conversion, chunking and the upload API.
+- Stage 15: retrieval in chat with sources and refusals.
+- Stage 16: multi-file drop area, settings and sources in the UI.
+- Stage 17: calibration, Docker end to end and hardening.

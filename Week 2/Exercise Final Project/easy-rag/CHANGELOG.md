@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Stage 12, retrieval foundations: `collections-manager` as a path dependency on
+  `libs/collections-manager`, an OpenAI-compatible embeddings client
+  (`EMBED_MODEL`, `EMBEDDINGS_API_URL`, `EMBEDDINGS_API_KEY`) and a vector store
+  adapter that keeps each agent's collection in `DATA_DIR/collections`.
+- Uploaded documents are served from `/static` with `nosniff`, HTML/SVG as
+  attachments and Markdown as plain text.
+- Tests for the embeddings client, the vector adapter and the static mount, with
+  a deterministic fake embedder and a hermetic environment.
+
 ## [0.1.0] - 2026-12-07
 
 First version of Easy RAG, started as a copy of the YACGPT project (version

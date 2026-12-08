@@ -4,13 +4,15 @@ Easy RAG is a small ChatGPT-like web app, with agents that answer from your
 documents, plus a FastAPI API layer that sits between the web UI and any
 OpenAI-compatible model server (Ollama by default).
 
-The project is built stage by stage. **Current state (stage 11):** the composer
-has a model picker fed by the model server's catalogue, the UI keeps the
-conversation in memory and sends the whole history with every request, a details
-sidebar shows token counters and the request/response log, images can be
-attached, and assistant replies are rendered as Markdown. The API can also store
-agents (name, system prompt, prompt template, one text document) and chat with
-them from the page, and the sidebar shows the prompt actually sent to the model.
+The project is built stage by stage. **Current state (stage 12):** the retrieval
+foundations are in place (embeddings client, vector store and safe `/static`);
+ingestion and retrieval arrive in the next stages. The composer has a model
+picker fed by the model server's catalogue, the UI keeps the conversation in
+memory and sends the whole history with every request, a details sidebar shows
+token counters and the request/response log, images can be attached, and
+assistant replies are rendered as Markdown. The API can also store agents (name,
+system prompt, prompt template, one text document) and chat with them from the
+page, and the sidebar shows the prompt actually sent to the model.
 
 ## Requirements
 
@@ -40,9 +42,12 @@ uvicorn as the non-root user `easyrag`.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+pip install -e libs/collections-manager   # vendored course utility, installed first
 pip install -e ".[dev]"
 cp .env.example .env
 ```
+
+With `uv`, the path dependency is resolved automatically: `uv pip install -e ".[dev]"`.
 
 Run the server with the values from `.env` (`HOST`, `PORT`, `LOG_LEVEL`):
 
@@ -185,6 +190,26 @@ highlighted. Each assistant reply shows its input/output tokens, response time
 and the model that generated it; token counts come from the server when it
 reports usage and are marked `~` when estimated.
 
+## Retrieval
+
+Agents will answer from their own collection of documents (RAG). The foundation
+is in place:
+
+- embeddings come from any OpenAI-compatible `/embeddings` endpoint: `EMBED_MODEL`
+  (default `nomic-embed-text`), `EMBEDDINGS_API_URL` and `EMBEDDINGS_API_KEY`,
+  falling back to the chat server URL and key when empty;
+- downloaded documents and their Markdown versions live under `DATA_DIR/static`,
+  served at `/static` with safe headers (HTML, SVG and XML are attachments);
+- the vector store lives in `DATA_DIR/collections`, one collection per agent.
+
+Pull the embedding model on the model server:
+
+```bash
+ollama pull nomic-embed-text
+```
+
+Ingestion, retrieval and the per-agent settings arrive in stages 14-16.
+
 ## Agents API
 
 An agent has a name, a system prompt, a prompt template with two gaps,
@@ -311,6 +336,9 @@ Everything is configured through environment variables, read only in
 | `MODELS_API_KEY` | API key for that server (may be empty for Ollama) | _(empty)_ |
 | `DEFAULT_MODEL` | Model preselected in the UI | _(none)_ |
 | `REQUEST_TIMEOUT` | Timeout in seconds for model server requests | `120` |
+| `EMBED_MODEL` | Embedding model used for retrieval | `nomic-embed-text` |
+| `EMBEDDINGS_API_URL` | Embeddings endpoint base URL (empty = `MODELS_API_URL`) | _(empty)_ |
+| `EMBEDDINGS_API_KEY` | Embeddings API key (empty = `MODELS_API_KEY`) | _(empty)_ |
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
@@ -325,6 +353,7 @@ Everything is configured through environment variables, read only in
 
 ```
 app/        FastAPI backend (main.py, config.py, schemas.py, prompts.py, routers/, services/)
+libs/       vendored course utilities (collections-manager)
 web/        index.html, css/, js/ (static frontend)
 tests/      pytest tests
 docs/       requirements, architecture, roadmap, stages/
