@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from pydantic import ValidationError
+
 from app.config import Settings, get_settings
 
 ENV_VARS = (
@@ -12,6 +14,12 @@ ENV_VARS = (
     "EMBED_MODEL",
     "EMBEDDINGS_API_URL",
     "EMBEDDINGS_API_KEY",
+    "CHUNK_STRATEGY",
+    "CHUNK_SIZE",
+    "CHUNK_OVERLAP",
+    "CHUNK_HEADING_LEVEL",
+    "RETRIEVAL_TOP_K",
+    "RETRIEVAL_THRESHOLD",
     "MAX_MESSAGES",
     "MAX_MESSAGE_CHARS",
     "DATA_DIR",
@@ -39,6 +47,12 @@ def test_defaults() -> None:
     assert settings.embed_model == "nomic-embed-text"
     assert settings.embeddings_api_url == ""
     assert settings.embeddings_api_key.get_secret_value() == ""
+    assert settings.chunk_strategy == "chars"
+    assert settings.chunk_size == 800
+    assert settings.chunk_overlap == 100
+    assert settings.chunk_heading_level == 2
+    assert settings.retrieval_top_k == 4
+    assert settings.retrieval_threshold == 0.55
     assert settings.max_messages == 50
     assert settings.max_message_chars == 8000
     assert settings.data_dir == Path("./data")
@@ -58,6 +72,12 @@ def test_values_are_overridden_by_environment(
     monkeypatch.setenv("EMBED_MODEL", "other-embed")
     monkeypatch.setenv("EMBEDDINGS_API_URL", "http://embed:8080/v1")
     monkeypatch.setenv("EMBEDDINGS_API_KEY", "embed-key")
+    monkeypatch.setenv("CHUNK_STRATEGY", "sections")
+    monkeypatch.setenv("CHUNK_SIZE", "1200")
+    monkeypatch.setenv("CHUNK_OVERLAP", "200")
+    monkeypatch.setenv("CHUNK_HEADING_LEVEL", "3")
+    monkeypatch.setenv("RETRIEVAL_TOP_K", "7")
+    monkeypatch.setenv("RETRIEVAL_THRESHOLD", "0.3")
     monkeypatch.setenv("MAX_MESSAGES", "3")
     monkeypatch.setenv("MAX_MESSAGE_CHARS", "120")
     monkeypatch.setenv("DATA_DIR", "/srv/easy-rag")
@@ -75,6 +95,12 @@ def test_values_are_overridden_by_environment(
     assert settings.embed_model == "other-embed"
     assert settings.embeddings_api_url == "http://embed:8080/v1"
     assert settings.embeddings_api_key.get_secret_value() == "embed-key"
+    assert settings.chunk_strategy == "sections"
+    assert settings.chunk_size == 1200
+    assert settings.chunk_overlap == 200
+    assert settings.chunk_heading_level == 3
+    assert settings.retrieval_top_k == 7
+    assert settings.retrieval_threshold == 0.3
     assert settings.max_messages == 3
     assert settings.max_message_chars == 120
     assert settings.data_dir == Path("/srv/easy-rag")
@@ -100,3 +126,36 @@ def test_get_settings_is_cached() -> None:
     get_settings.cache_clear()
 
     assert get_settings() is get_settings()
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("CHUNK_STRATEGY", "words"),
+        ("CHUNK_SIZE", "50"),
+        ("CHUNK_OVERLAP", "-1"),
+        ("CHUNK_OVERLAP", "800"),
+        ("CHUNK_HEADING_LEVEL", "0"),
+        ("CHUNK_HEADING_LEVEL", "7"),
+        ("RETRIEVAL_TOP_K", "0"),
+        ("RETRIEVAL_TOP_K", "21"),
+        ("RETRIEVAL_THRESHOLD", "-0.1"),
+        ("RETRIEVAL_THRESHOLD", "1.1"),
+    ],
+)
+def test_invalid_rag_settings_are_rejected(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_overlap_must_be_smaller_than_size(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CHUNK_SIZE", "500")
+    monkeypatch.setenv("CHUNK_OVERLAP", "500")
+
+    with pytest.raises(ValidationError, match="CHUNK_OVERLAP"):
+        Settings(_env_file=None)

@@ -5,9 +5,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.dependencies import get_vector_store
 from app.main import create_app
 from app.prompts import DEFAULT_PROMPT_TEMPLATE
 from app.services.agents import DATABASE_FILE, AgentStore
+from app.services.vectors import VectorStore
+from fakes import FakeEmbedder
 
 VALID_AGENT = {
     "name": "Robot expert",
@@ -26,7 +29,7 @@ def client(tmp_path: Path) -> TestClient:
     return build_client(tmp_path)
 
 
-def create_agent(client: TestClient, **overrides: str) -> dict[str, object]:
+def create_agent(client: TestClient, **overrides: object) -> dict[str, object]:
     response = client.post("/api/agents", json={**VALID_AGENT, **overrides})
     assert response.status_code == 201
     return response.json()
@@ -76,6 +79,7 @@ def test_list_is_newest_first_and_has_no_prompts(client: TestClient) -> None:
         "name",
         "document_name",
         "document_chars",
+        "document_count",
         "created_at",
         "updated_at",
     }
@@ -262,3 +266,220 @@ def test_importing_the_app_does_not_create_the_database(tmp_path: Path) -> None:
     build_client(tmp_path)
 
     assert not (tmp_path / DATABASE_FILE).exists()
+
+DEFAULT_RAG = {
+    "chunk_strategy": "chars",
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "chunk_heading_level": 2,
+    "top_k": 4,
+    "threshold": 0.55,
+    "embed_model": "nomic-embed-text",
+}
+
+
+def test_create_stores_the_default_rag_settings(client: TestClient) -> None:
+    agent = create_agent(client)
+
+    assert {key: agent[key] for key in DEFAULT_RAG} == DEFAULT_RAG
+
+
+def test_create_stores_custom_rag_settings(client: TestClient) -> None:
+    custom = {
+        "chunk_strategy": "sections",
+        "chunk_size": 1200,
+        "chunk_overlap": 200,
+        "chunk_heading_level": 3,
+        "top_k": 7,
+        "threshold": 0.3,
+    }
+
+    agent = create_agent(client, **custom)
+
+    assert {key: agent[key] for key in custom} == custom
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("chunk_strategy", "words"),
+        ("chunk_size", 50),
+        ("chunk_overlap", -1),
+        ("chunk_overlap", 800),
+        ("chunk_heading_level", 0),
+        ("chunk_heading_level", 7),
+        ("top_k", 0),
+        ("top_k", 21),
+        ("threshold", -0.1),
+        ("threshold", 1.1),
+    ],
+)
+def test_invalid_rag_settings_return_422(
+    client: TestClient, field: str, value: object
+) -> None:
+    response = client.post("/api/agents", json={**VALID_AGENT, field: value})
+
+    assert response.status_code == 422
+    assert client.get("/api/agents").json() == []
+
+
+def test_overlap_must_be_smaller_than_the_size(client: TestClient) -> None:
+    response = client.post(
+        "/api/agents",
+        json={**VALID_AGENT, "chunk_size": 400, "chunk_overlap": 400},
+    )
+
+    assert response.status_code == 422
+    assert "chunk_overlap" in response.text
+
+
+def test_update_replaces_the_rag_settings_and_keeps_the_model(
+    client: TestClient,
+) -> None:
+    created = create_agent(client)
+    changed = {
+        "chunk_strategy": "sections",
+        "chunk_size": 1000,
+        "chunk_overlap": 50,
+        "chunk_heading_level": 3,
+        "top_k": 2,
+        "threshold": 0.7,
+    }
+
+    response = client.put(
+        f"/api/agents/{created['id']}", json={**VALID_AGENT, **changed}
+    )
+
+    assert response.status_code == 200
+    updated = response.json()
+    assert {key: updated[key] for key in changed} == changed
+    assert updated["embed_model"] == created["embed_model"]
+
+
+def test_update_without_settings_restores_the_defaults(
+    client: TestClient,
+) -> None:
+    created = create_agent(client, chunk_strategy="sections", top_k=9)
+
+    response = client.put(f"/api/agents/{created['id']}", json=VALID_AGENT)
+
+    assert response.json()["chunk_strategy"] == "chars"
+    assert response.json()["top_k"] == 4
+
+
+def test_document_count_is_reported(tmp_path: Path) -> None:
+    client = build_client(tmp_path)
+    created = create_agent(client)
+    store = AgentStore(tmp_path)
+    store.add_document(
+        str(created["id"]),
+        filename="notes.md",
+        title="Notes",
+        doc_url="/static/documents/x/original/notes.md",
+        md_url="/static/documents/x/notes.md",
+        size_bytes=10,
+        markdown_chars=9,
+        chunk_count=2,
+        chunking_strategy="chars",
+        chunking_params="size=800,overlap=100",
+        embed_model="nomic-embed-text",
+    )
+
+    detail = client.get(f"/api/agents/{created['id']}").json()
+    summary = client.get("/api/agents").json()[0]
+
+    assert detail["document_count"] == 1
+    assert summary["document_count"] == 1
+
+
+def test_delete_removes_the_collection_and_the_files(tmp_path: Path) -> None:
+    settings = Settings(_env_file=None, data_dir=tmp_path)
+    vectors = VectorStore(settings, FakeEmbedder())
+    app = create_app(settings)
+    app.dependency_overrides[get_vector_store] = lambda: vectors
+    client = TestClient(app)
+    created = client.post("/api/agents", json=VALID_AGENT).json()
+    agent_id = str(created["id"])
+
+    collection = vectors.open_collection(agent_id, "fake-embed")
+    vectors.add_chunk(collection, "Some text.", {"source": "doc", "chunk_number": 0})
+    documents = tmp_path / "static" / "documents" / agent_id
+    documents.mkdir(parents=True)
+    (documents / "notes.md").write_text("Some text.")
+    store = AgentStore(tmp_path)
+    store.add_document(
+        agent_id,
+        filename="notes.md",
+        title="Notes",
+        doc_url="/static/documents/x/original/notes.md",
+        md_url="/static/documents/x/notes.md",
+        size_bytes=10,
+        markdown_chars=9,
+        chunk_count=1,
+        chunking_strategy="chars",
+        chunking_params="size=800,overlap=100",
+        embed_model="fake-embed",
+    )
+
+    response = client.delete(f"/api/agents/{agent_id}")
+
+    assert response.status_code == 204
+    assert not (tmp_path / "collections" / agent_id).exists()
+    assert not documents.exists()
+    assert store.list() == []
+    assert store.count_documents(agent_id) == 0
+
+
+def test_delete_without_collection_or_files_is_fine(client: TestClient) -> None:
+    created = create_agent(client)
+
+    assert client.delete(f"/api/agents/{created['id']}").status_code == 204
+    assert client.get("/api/agents").json() == []
+
+
+def make_stage_12_database(path: Path) -> None:
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "CREATE TABLE agents ("
+            "id TEXT PRIMARY KEY, name TEXT NOT NULL, system_prompt TEXT NOT NULL,"
+            " prompt_template TEXT NOT NULL, document_name TEXT, document_text TEXT,"
+            " created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO agents VALUES ('old-agent', 'Old agent', 'System.',"
+            " 'Template {context} {user_input}', NULL, NULL,"
+            " '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"
+        )
+        connection.execute("PRAGMA user_version = 0")
+
+
+def test_migration_upgrades_a_stage_12_database(tmp_path: Path) -> None:
+    make_stage_12_database(tmp_path / DATABASE_FILE)
+
+    store = AgentStore(tmp_path)
+    record = store.get("old-agent")
+
+    assert record is not None
+    assert record.name == "Old agent"
+    assert record.chunk_strategy is None
+    assert record.document_count == 0
+    with sqlite3.connect(tmp_path / DATABASE_FILE) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(agents)")}
+    assert version == 1
+    assert set(DEFAULT_RAG) - {"embed_model"} <= columns
+    assert "embed_model" in columns
+
+    AgentStore(tmp_path).list()
+
+
+def test_legacy_agent_gets_the_defaults_from_the_api(tmp_path: Path) -> None:
+    make_stage_12_database(tmp_path / DATABASE_FILE)
+    client = build_client(tmp_path)
+
+    response = client.get("/api/agents/old-agent")
+
+    assert response.status_code == 200
+    detail = response.json()
+    assert {key: detail[key] for key in DEFAULT_RAG} == DEFAULT_RAG
+    assert detail["document_count"] == 0

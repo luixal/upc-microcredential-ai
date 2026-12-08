@@ -22,6 +22,13 @@ def test_public_config_returns_the_limits() -> None:
         "default_model": None,
         "default_prompt_template": response.json()["default_prompt_template"],
         "max_document_chars": 50000,
+        "chunking_defaults": {
+            "strategy": "chars",
+            "size": 800,
+            "overlap": 100,
+            "heading_level": 2,
+        },
+        "retrieval_defaults": {"top_k": 4, "threshold": 0.55},
     }
 
 
@@ -51,6 +58,8 @@ def test_public_config_never_exposes_secrets() -> None:
         "default_model",
         "default_prompt_template",
         "max_document_chars",
+        "chunking_defaults",
+        "retrieval_defaults",
     }
     assert "super-secret-key" not in response.text
     assert "embed-secret" not in response.text
@@ -65,3 +74,24 @@ def test_public_config_returns_the_default_prompt_template() -> None:
     assert CONTEXT_PLACEHOLDER in template
     assert USER_INPUT_PLACEHOLDER in template
     assert "do not know" in template
+
+
+def test_public_config_returns_the_rag_defaults() -> None:
+    client = build_client(
+        chunk_strategy="sections",
+        chunk_size=1200,
+        chunk_overlap=200,
+        chunk_heading_level=3,
+        retrieval_top_k=7,
+        retrieval_threshold=0.3,
+    )
+
+    config = client.get("/api/config").json()
+
+    assert config["chunking_defaults"] == {
+        "strategy": "sections",
+        "size": 1200,
+        "overlap": 200,
+        "heading_level": 3,
+    }
+    assert config["retrieval_defaults"] == {"top_k": 7, "threshold": 0.3}

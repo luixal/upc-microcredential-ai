@@ -18,6 +18,12 @@ services:
       EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
       EMBEDDINGS_API_URL: ${EMBEDDINGS_API_URL:-}
       EMBEDDINGS_API_KEY: ${EMBEDDINGS_API_KEY:-}
+      CHUNK_STRATEGY: ${CHUNK_STRATEGY:-chars}
+      CHUNK_SIZE: ${CHUNK_SIZE:-800}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-100}
+      CHUNK_HEADING_LEVEL: ${CHUNK_HEADING_LEVEL:-2}
+      RETRIEVAL_TOP_K: ${RETRIEVAL_TOP_K:-4}
+      RETRIEVAL_THRESHOLD: ${RETRIEVAL_THRESHOLD:-0.55}
       # Fixed inside the container: it must match the volume mount below.
       DATA_DIR: /app/data
     volumes:

@@ -86,6 +86,15 @@ class AgentInput(BaseModel):
     system_prompt: str = Field(min_length=1, max_length=4000)
     prompt_template: str = Field(min_length=1, max_length=8000)
 
+    # Retrieval and chunking settings. Omitted values take the global defaults,
+    # except on stream settings where None means "not provided".
+    chunk_strategy: Literal["chars", "sections"] | None = None
+    chunk_size: int | None = Field(default=None, ge=100)
+    chunk_overlap: int | None = Field(default=None, ge=0)
+    chunk_heading_level: int | None = Field(default=None, ge=1, le=6)
+    top_k: int | None = Field(default=None, ge=1, le=20)
+    threshold: float | None = Field(default=None, ge=0, le=1)
+
     @field_validator("name", "system_prompt")
     @classmethod
     def _not_blank(cls, value: str) -> str:
@@ -134,12 +143,20 @@ class AgentSummary(BaseModel):
     name: str
     document_name: str | None
     document_chars: int
+    document_count: int
     created_at: str
     updated_at: str
 
 
 class AgentDetail(AgentSummary):
-    """An agent with its system prompt and prompt template."""
+    """An agent with its prompts, retrieval settings and embedding model."""
 
     system_prompt: str
     prompt_template: str
+    chunk_strategy: Literal["chars", "sections"]
+    chunk_size: int
+    chunk_overlap: int
+    chunk_heading_level: int
+    top_k: int
+    threshold: float
+    embed_model: str

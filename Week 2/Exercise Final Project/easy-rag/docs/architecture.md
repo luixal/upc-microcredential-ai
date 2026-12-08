@@ -92,6 +92,10 @@ with an `lru_cache`d `get_settings()` accessor. Rules:
 - `LOG_LEVEL` accepts `debug|info|warning|error|critical` case-insensitively.
 - Embeddings: `EMBED_MODEL` (default `nomic-embed-text`), `EMBEDDINGS_API_URL` and
   `EMBEDDINGS_API_KEY`, which fall back to the chat server URL and key when empty.
+- Retrieval defaults: `CHUNK_STRATEGY` (`chars`/`sections`), `CHUNK_SIZE`,
+  `CHUNK_OVERLAP` (must be smaller than the size), `CHUNK_HEADING_LEVEL`,
+  `RETRIEVAL_TOP_K` and `RETRIEVAL_THRESHOLD`; validated at startup and
+  overridable per agent.
 - Request limits: `MAX_MESSAGES` (default 50) and `MAX_MESSAGE_CHARS`
   (default 8000), both >= 1, are enforced on every chat request and exposed to
   the UI by `GET /api/config`.
@@ -140,10 +144,18 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
 - `/api/agents` (FR-8, stage 08): `GET` (list, newest first), `POST` (201),
   `GET`/`PUT`/`DELETE` on `/api/agents/{id}` (404 when unknown, 204 on delete).
   `AgentInput` validates the name (1-100 chars), system prompt (1-4000) and
-  template (1-8000, must contain `{context}` and `{user_input}`). Responses are
-  `AgentSummary` or `AgentDetail`; the document text is never part of a response,
-  only `document_name` and `document_chars`. `PUT` replaces name, system prompt
-  and template and leaves the document untouched.
+  template (1-8000, must contain `{context}` and `{user_input}`), plus the
+  optional retrieval settings (stage 13): `chunk_strategy`, `chunk_size`,
+  `chunk_overlap`, `chunk_heading_level`, `top_k` and `threshold`. Values omitted
+  on create or update fall back to the global defaults and are stored
+  explicitly; `chunk_overlap` must be smaller than `chunk_size` (422).
+  `embed_model` is taken from `EMBED_MODEL` on create and never changes.
+  Responses are `AgentSummary` (with `document_name`, `document_chars` and
+  `document_count`) or `AgentDetail` (adds the prompts, the effective settings
+  and `embed_model`); the document text is never part of a response. `PUT`
+  replaces the fields and settings and leaves the documents and the embedding
+  model untouched. `DELETE` also removes the agent's document rows, its vector
+  collection and its uploaded files; failures removing files are logged.
 - `PUT /api/agents/{id}/document` (`{"name", "text"}`) stores the plain-text
   document, replacing the previous one, and returns the `AgentSummary`;
   `DELETE` clears it. The text must be non-blank, free of NUL characters and at
@@ -384,10 +396,18 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 ## Agent storage (stage 08)
 
 - `AgentStore` (`app/services/agents.py`) wraps the standard-library `sqlite3`.
-  Table `agents(id, name, system_prompt, prompt_template, document_name,
-  document_text, created_at, updated_at)`; ids are `uuid4().hex` and timestamps
-  ISO 8601 UTC. Listing and reading select only `LENGTH(document_text)`; the
-  text is only read by `get_source`, which builds agent prompts.
+  Tables:
+  - `agents(id, name, system_prompt, prompt_template, document_name,
+    document_text, created_at, updated_at, chunk_strategy, chunk_size,
+    chunk_overlap, chunk_heading_level, top_k, threshold, embed_model)`;
+  - `documents(id, agent_id, filename, title, doc_url, md_url, size_bytes,
+    markdown_chars, chunk_count, chunking_strategy, chunking_params,
+    embed_model, ingested_at)`.
+  Ids are `uuid4().hex` and timestamps ISO 8601 UTC. Listing and reading select
+  only `LENGTH(document_text)`; the legacy text is only read by `get_source`.
+  The schema is migrated additively with `PRAGMA user_version` (version 1 adds
+  the settings columns and the documents table), so a stage 12 database keeps its
+  agents; rows with NULL settings fall back to the global defaults when read.
 - Each operation opens a short-lived connection, which makes the store safe to
   use from FastAPI's thread pool; agent handlers are therefore plain `def`
   functions. All SQL lives in this module and is parameterised.
@@ -481,9 +501,20 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Clear Chroma's system cache on destroy | Chroma caches systems by path, so a removed folder could otherwise come back with old chunks. |
 | `/static` served with safe headers | Uploaded documents are user content and must not run in our origin. |
 
+## Stage 13 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Settings stored per agent with global defaults | The environment stays the simple default; the UI can tune each assistant. |
+| Effective values resolved by the API, not the store | The same rules apply on create, update and for old rows with NULL settings. |
+| `embed_model` fixed at creation | Changing it would mix vectors from different models in one collection. |
+| Additive migration with `PRAGMA user_version` | Existing agents survive; the migration is idempotent. |
+| `documents` rows deleted explicitly with the agent | SQLite foreign keys are off by default; the store keeps the deletion in one transaction. |
+| Deleting the collection and files after the database row | A failure while cleaning does not resurrect an agent; leftovers are logged. |
+
 ## Planned changes
 
-- Stage 13: per-agent chunking and retrieval settings, documents table.
+
 - Stage 14: conversion, chunking and the upload API.
 - Stage 15: retrieval in chat with sources and refusals.
 - Stage 16: multi-file drop area, settings and sources in the UI.

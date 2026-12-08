@@ -19,7 +19,7 @@ Status values: `todo` | `in progress` | `done`
 | 10 | Agent UI | Agent selector, manage dialog, chat with the selected agent | FR-8 | done |
 | 11 | Prompt inspector | Filled prompt and token usage visible in the sidebar | FR-8 | done |
 | 12 | RAG foundations | Collections-manager dependency, embeddings client, vector store adapter, safe `/static` documents | FR-10, FR-13 | done |
-| 13 | Agent RAG settings | Per-agent chunking and retrieval settings, documents table, full agent delete | FR-13 | todo |
+| 13 | Agent RAG settings | Per-agent chunking and retrieval settings, documents table, full agent delete | FR-13 | done |
 | 14 | Ingestion and upload | markitdown conversion, chunking, upload API for several documents | FR-10 | todo |
 | 15 | Retrieval chat | Top-K retrieval above a threshold, sources event, honest refusal | FR-11, FR-12 | todo |
 | 16 | RAG UI | Multi-file drop area, settings in the dialog, sources panel, legacy removal | FR-10, FR-11, FR-13 | todo |

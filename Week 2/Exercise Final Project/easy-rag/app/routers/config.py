@@ -9,6 +9,22 @@ from app.prompts import DEFAULT_PROMPT_TEMPLATE
 router = APIRouter(prefix="/api", tags=["config"])
 
 
+class ChunkingDefaults(BaseModel):
+    """Global chunking defaults for new agents."""
+
+    strategy: str
+    size: int
+    overlap: int
+    heading_level: int
+
+
+class RetrievalDefaults(BaseModel):
+    """Global retrieval defaults for new agents."""
+
+    top_k: int
+    threshold: float
+
+
 class PublicConfig(BaseModel):
     """Non-secret settings the frontend needs."""
 
@@ -17,6 +33,8 @@ class PublicConfig(BaseModel):
     default_model: str | None
     default_prompt_template: str
     max_document_chars: int
+    chunking_defaults: ChunkingDefaults
+    retrieval_defaults: RetrievalDefaults
 
 
 @router.get("/config", response_model=PublicConfig)
@@ -28,4 +46,14 @@ async def config(settings: Settings = Depends(get_settings)) -> PublicConfig:
         default_model=settings.default_model,
         default_prompt_template=DEFAULT_PROMPT_TEMPLATE,
         max_document_chars=settings.max_document_chars,
+        chunking_defaults=ChunkingDefaults(
+            strategy=settings.chunk_strategy,
+            size=settings.chunk_size,
+            overlap=settings.chunk_overlap,
+            heading_level=settings.chunk_heading_level,
+        ),
+        retrieval_defaults=RetrievalDefaults(
+            top_k=settings.retrieval_top_k,
+            threshold=settings.retrieval_threshold,
+        ),
     )

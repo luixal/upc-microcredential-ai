@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attachments and Markdown as plain text.
 - Tests for the embeddings client, the vector adapter and the static mount, with
   a deterministic fake embedder and a hermetic environment.
+- Stage 13, agent RAG settings: each agent stores its chunking and retrieval
+  settings (strategy, size, overlap, heading level, top-K, threshold), defaulting
+  to the new `CHUNK_*` and `RETRIEVAL_*` environment variables and overridable per
+  agent; `GET /api/config` publishes both sets of defaults. Agents also get a
+  `documents` table, a `document_count` and a fixed `embed_model`. Deleting an
+  agent removes its documents, vector collection and files. The SQLite schema is
+  migrated additively for stage 12 databases.
 
 ## [0.1.0] - 2026-12-07
 

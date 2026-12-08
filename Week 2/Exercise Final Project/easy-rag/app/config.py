@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     embeddings_api_url: str = ""
     embeddings_api_key: SecretStr = SecretStr("")
 
+    # Retrieval and chunking defaults; each agent can override them.
+    chunk_strategy: Literal["chars", "sections"] = "chars"
+    chunk_size: int = Field(default=800, ge=100)
+    chunk_overlap: int = Field(default=100, ge=0)
+    chunk_heading_level: int = Field(default=2, ge=1, le=6)
+    retrieval_top_k: int = Field(default=4, ge=1, le=20)
+    retrieval_threshold: float = Field(default=0.55, ge=0, le=1)
+
     # Request limits.
     max_messages: int = Field(default=50, ge=1)
     max_message_chars: int = Field(default=8000, ge=1)
@@ -61,6 +69,12 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_log_level(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _chunk_overlap_smaller_than_size(self) -> "Settings":
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
+        return self
 
 
 @lru_cache

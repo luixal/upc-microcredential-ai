@@ -4,9 +4,10 @@ Easy RAG is a small ChatGPT-like web app, with agents that answer from your
 documents, plus a FastAPI API layer that sits between the web UI and any
 OpenAI-compatible model server (Ollama by default).
 
-The project is built stage by stage. **Current state (stage 12):** the retrieval
-foundations are in place (embeddings client, vector store and safe `/static`);
-ingestion and retrieval arrive in the next stages. The composer has a model
+The project is built stage by stage. **Current state (stage 13):** agents now
+carry their own retrieval and chunking settings and a document registry; the
+retrieval foundations are in place (embeddings client, vector store and safe
+`/static`). Ingestion and retrieval arrive in the next stages. The composer has a model
 picker fed by the model server's catalogue, the UI keeps the conversation in
 memory and sends the whole history with every request, a details sidebar shows
 token counters and the request/response log, images can be attached, and
@@ -200,7 +201,15 @@ is in place:
   falling back to the chat server URL and key when empty;
 - downloaded documents and their Markdown versions live under `DATA_DIR/static`,
   served at `/static` with safe headers (HTML, SVG and XML are attachments);
-- the vector store lives in `DATA_DIR/collections`, one collection per agent.
+- the vector store lives in `DATA_DIR/collections`, one collection per agent;
+- chunking and retrieval have global defaults (`CHUNK_*` and `RETRIEVAL_*` in the
+  table above) that each agent can override: strategy, size, overlap, heading
+  level, top-K and threshold. `GET /api/config` publishes both sets of defaults,
+  and the agent API stores the effective values per agent; the embedding model of
+  an agent is fixed when it is created.
+
+Deleting an agent also deletes its document rows, its vector collection and its
+uploaded files.
 
 Pull the embedding model on the model server:
 
@@ -212,15 +221,18 @@ Ingestion, retrieval and the per-agent settings arrive in stages 14-16.
 
 ## Agents API
 
-An agent has a name, a system prompt, a prompt template with two gaps,
-`{context}` and `{user_input}`, and one plain-text document. Agents are stored in
-a SQLite database (`agents.db` inside `DATA_DIR`).
+An agent has a name, a system prompt, a prompt template with two gaps
+(`{context}` and `{user_input}`), retrieval and chunking settings, and (until the
+document pipeline lands) one plain-text document. Agents are stored in a SQLite
+database (`agents.db` inside `DATA_DIR`).
 
 ```bash
 curl -X POST http://localhost:8000/api/agents \
   -H "Content-Type: application/json" \
   -d '{"name":"Robot expert","system_prompt":"Answer about the robot company.",
-       "prompt_template":"Context:\n{context}\n\nQuestion: {user_input}"}'
+       "prompt_template":"Context:\n{context}\n\nQuestion: {user_input}",
+       "chunk_strategy":"chars","chunk_size":800,"chunk_overlap":100,
+       "top_k":4,"threshold":0.55}'
 curl http://localhost:8000/api/agents          # list, newest first
 curl http://localhost:8000/api/agents/<id>     # one agent
 curl -X PUT http://localhost:8000/api/agents/<id> -H "Content-Type: application/json" -d '{...}'
@@ -228,7 +240,10 @@ curl -X DELETE http://localhost:8000/api/agents/<id>
 ```
 
 A template without both `{context}` and `{user_input}` is rejected with `422`;
-unknown ids return `404`. The document text is never returned by the API.
+unknown ids return `404`. The retrieval settings are optional: omitted values take
+the global defaults, `chunk_overlap` must be smaller than `chunk_size`, and the
+agent's `embed_model` is fixed when it is created. The document text is never
+returned by the API.
 `GET /api/config` exposes `default_prompt_template` (the starting template for
 new agents) and `max_document_chars`.
 
@@ -339,6 +354,12 @@ Everything is configured through environment variables, read only in
 | `EMBED_MODEL` | Embedding model used for retrieval | `nomic-embed-text` |
 | `EMBEDDINGS_API_URL` | Embeddings endpoint base URL (empty = `MODELS_API_URL`) | _(empty)_ |
 | `EMBEDDINGS_API_KEY` | Embeddings API key (empty = `MODELS_API_KEY`) | _(empty)_ |
+| `CHUNK_STRATEGY` | Chunking strategy for new documents (`chars` or `sections`) | `chars` |
+| `CHUNK_SIZE` | Chunk size in characters (or section size) | `800` |
+| `CHUNK_OVERLAP` | Shared characters between consecutive chunks | `100` |
+| `CHUNK_HEADING_LEVEL` | Heading level used by the `sections` strategy | `2` |
+| `RETRIEVAL_TOP_K` | Maximum chunks retrieved per question | `4` |
+| `RETRIEVAL_THRESHOLD` | Minimum cosine similarity for a chunk to be used | `0.55` |
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |

@@ -83,6 +83,12 @@ history, multiple conversations, user authentication.
 | `EMBED_MODEL` | Embedding model used for retrieval | `nomic-embed-text` |
 | `EMBEDDINGS_API_URL` | Embeddings endpoint base URL (empty = `MODELS_API_URL`) | _(empty)_ |
 | `EMBEDDINGS_API_KEY` | Embeddings API key (empty = `MODELS_API_KEY`) | _(empty)_ |
+| `CHUNK_STRATEGY` | Chunking strategy for new documents (`chars` or `sections`) | `chars` |
+| `CHUNK_SIZE` | Chunk size in characters (or section size) | `800` |
+| `CHUNK_OVERLAP` | Shared characters between consecutive chunks | `100` |
+| `CHUNK_HEADING_LEVEL` | Heading level used by the `sections` strategy | `2` |
+| `RETRIEVAL_TOP_K` | Maximum chunks retrieved per question | `4` |
+| `RETRIEVAL_THRESHOLD` | Minimum cosine similarity for a chunk to be used | `0.55` |
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
