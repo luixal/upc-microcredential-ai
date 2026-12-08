@@ -100,15 +100,6 @@ class AgentRecord:
 
 
 @dataclass(frozen=True)
-class AgentSource:
-    """Everything needed to build a prompt for an agent, document included."""
-
-    system_prompt: str
-    prompt_template: str
-    document_text: str | None
-
-
-@dataclass(frozen=True)
 class DocumentRecord:
     """One ingested document of an agent."""
 
@@ -201,16 +192,6 @@ class AgentStore:
                 _SELECT_AGENTS + " WHERE id = ?", (agent_id,)
             ).fetchone()
         return self._record(row) if row else None
-
-    def get_source(self, agent_id: str) -> AgentSource | None:
-        """Return the prompts and the legacy document text of an agent."""
-        with closing(self._connect()) as connection:
-            row = connection.execute(
-                "SELECT system_prompt, prompt_template, document_text"
-                " FROM agents WHERE id = ?",
-                (agent_id,),
-            ).fetchone()
-        return AgentSource(**dict(row)) if row else None
 
     def create(
         self,

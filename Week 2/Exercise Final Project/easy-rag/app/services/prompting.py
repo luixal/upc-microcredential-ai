@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from app.prompts import CONTEXT_PLACEHOLDER, USER_INPUT_PLACEHOLDER
 from app.schemas import ChatMessage, ImagePart
-from app.services.agents import AgentSource
 
 _PLACEHOLDER = re.compile(
     re.escape(CONTEXT_PLACEHOLDER) + "|" + re.escape(USER_INPUT_PLACEHOLDER)
@@ -24,7 +23,7 @@ class PromptError(Exception):
 
 @dataclass(frozen=True)
 class FilledTemplate:
-    """A filled template and where the document sits inside it."""
+    """A filled template and where the context sits inside it."""
 
     content: str
     context_range: tuple[int, int] | None
@@ -42,9 +41,9 @@ def fill_template(template: str, context: str, user_input: str) -> FilledTemplat
     """Fill ``{context}`` and ``{user_input}`` in a single pass.
 
     Values are inserted verbatim and never re-scanned, so braces (or a literal
-    ``{user_input}``) inside the document cannot break or alter the prompt.
+    ``{user_input}``) inside the context cannot break or alter the prompt.
     ``context_range`` gives the character offsets of the first inserted
-    document, or None when the template has no ``{context}``.
+    context, or None when the template has no ``{context}``.
     """
     parts: list[str] = []
     length = 0
@@ -70,18 +69,12 @@ def fill_template(template: str, context: str, user_input: str) -> FilledTemplat
     return FilledTemplate(content="".join(parts), context_range=context_range)
 
 
-def build_agent_messages(
-    source: AgentSource, messages: Sequence[ChatMessage]
-) -> AgentPrompt:
-    """Return the messages to send upstream when chatting with an agent.
-
-    The system prompt comes first, earlier turns are kept as the client sent
-    them, and only the last user message is replaced by the filled template, so
-    the document is sent once per request.
+def validate_agent_messages(messages: Sequence[ChatMessage]) -> None:
+    """Reject requests an agent cannot answer.
 
     Raises:
-        PromptError: 422 for unsupported messages, 409 when the agent has no
-            document.
+        PromptError: 422 when the last message is not from the user or when any
+            message carries an image.
     """
     last = messages[-1]
     if last.role != "user":
@@ -93,12 +86,27 @@ def build_agent_messages(
         for part in message.content
     ):
         raise PromptError(422, "Images are not supported with agents yet.")
-    if source.document_text is None:
-        raise PromptError(409, "This agent has no document yet.")
 
-    filled = fill_template(source.prompt_template, source.document_text, last.text)
+
+def build_agent_messages(
+    system_prompt: str,
+    prompt_template: str,
+    context: str,
+    messages: Sequence[ChatMessage],
+) -> AgentPrompt:
+    """Return the messages to send upstream when chatting with an agent.
+
+    The system prompt comes first, earlier turns are kept as the client sent
+    them, and only the last user message is replaced by the template filled with
+    the retrieved context and the question.
+
+    Raises:
+        PromptError: 422 for unsupported messages.
+    """
+    validate_agent_messages(messages)
+    filled = fill_template(prompt_template, context, messages[-1].text)
     upstream = [
-        ChatMessage(role="system", content=source.system_prompt),
+        ChatMessage(role="system", content=system_prompt),
         *messages[:-1],
         ChatMessage(role="user", content=filled.content),
     ]

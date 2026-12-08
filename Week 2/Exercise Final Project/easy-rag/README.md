@@ -4,10 +4,11 @@ Easy RAG is a small ChatGPT-like web app, with agents that answer from your
 documents, plus a FastAPI API layer that sits between the web UI and any
 OpenAI-compatible model server (Ollama by default).
 
-The project is built stage by stage. **Current state (stage 14):** agents carry
-their own retrieval and chunking settings and a document registry, and documents
-can be uploaded, converted to Markdown, chunked and stored in the agent's
-collection. Retrieval in chat arrives in stage 15. The composer has a model
+The project is built stage by stage. **Current state (stage 15):** agents carry
+their own retrieval and chunking settings and a document registry, documents can
+be uploaded, converted, chunked and stored, and chat with an agent answers from
+the retrieved chunks with their sources, refusing honestly when nothing is
+relevant. The composer has a model
 picker fed by the model server's catalogue, the UI keeps the conversation in
 memory and sends the whole history with every request, a details sidebar shows
 token counters and the request/response log, images can be attached, and
@@ -273,11 +274,13 @@ legacy stage 09 feature and will be removed in stage 16.
 
 ### Chatting with an agent
 
-Add `agent_id` to `POST /api/chat/stream` (or `/api/chat`). The server sends the
-agent's system prompt, your earlier messages as they are, and replaces the last
-user message with the template filled in: `{context}` becomes the **whole
-document** and `{user_input}` your message. The document is therefore sent on
-every turn, so `prompt_tokens` stays high however short the question is.
+Add `agent_id` to `POST /api/chat/stream` (or `/api/chat`). The server embeds
+your question with the agent's embedding model, retrieves the top-K chunks above
+the agent's similarity threshold, and sends the agent's system prompt, your
+earlier messages as they are and the last user message replaced by the template:
+`{context}` becomes those chunks (each with its title, chunk number and
+similarity) and `{user_input}` your question. Only the retrieved chunks travel,
+so `prompt_tokens` stays small however many documents the agent has.
 
 ```bash
 curl -N -X POST http://localhost:8000/api/chat/stream \
@@ -285,14 +288,27 @@ curl -N -X POST http://localhost:8000/api/chat/stream \
   -d '{"agent_id":"<id>","messages":[{"role":"user","content":"Who is the CEO?"}]}'
 ```
 
-The stream starts with a `prompt` event holding the exact messages sent to the
-model and where the document sits in the last one
-(`{"type":"prompt","messages":[...],"context":{"start":0,"end":0}}`). Unknown
-agents return `404`, agents without a document `409`, and image messages `422`.
+The stream starts with a `sources` event and, when answering, a `prompt` event:
 
-Ollama's default context window is small (about 4096 tokens), so a long document
-is silently truncated. Raise `num_ctx` on the model server (for example with a
-Modelfile) or keep documents short.
+```
+data: {"type":"sources","refused":false,"top_k":4,"threshold":0.55,
+       "chunks":[{"n":1,"title":"Robotland","doc_url":"/static/...","md_url":"...",
+                  "chunk_number":0,"similarity":0.61,"text":"..."}],
+       "closest":{"title":"Robotland","chunk_number":0,"similarity":0.61}}
+
+data: {"type":"prompt","messages":[...],"context":{"start":0,"end":0}}
+```
+
+`context.start`/`context.end` mark the retrieved context block in the last
+message. When no chunk passes the threshold the assistant **refuses without
+calling the model**: the stream is `sources` (`"refused": true`, empty `chunks`,
+the best `closest` hit), one `delta` with
+`I do not know: nothing in this agent's documents is relevant to your question.`
+and `done`. `/api/chat` returns the same text and a `sources` object.
+
+Unknown agents return `404`, agents without documents `409`, and image messages
+`422`. Ollama's default context window is small (about 4096 tokens); retrieval
+keeps the prompt small, but raise `num_ctx` if your chunks are large.
 
 With Docker Compose the database lives in the named volume `easy-rag-data`
 (mounted at `/app/data`), so agents survive rebuilds and `docker compose down`.
@@ -309,16 +325,16 @@ system prompt, prompt template (prefilled with the default one) and a `.txt` or
 
 Picking an agent starts a new chat (asking first if one is in progress) and shows
 a strip with the agent and its document. Messages then include `agent_id`, so the
-server fills the template with the whole document on every turn. Images are
+server retrieves the relevant chunks and fills the template with them. Images are
 disabled while an agent is active, and a reload starts with "No agent".
 
 ### Prompt inspector
 
 When you chat with an agent, the first sidebar block of each query is **Prompt
 sent** instead of the raw request: the system prompt, your earlier turns and the
-filled template, in the order they went to the model. The document is collapsed
-into a `Document · N chars` panel that you can expand, and **Copy prompt** copies
-the whole thing as plain text. Each entry also shows a `prompt_tokens: N` chip
+filled template, in the order they went to the model. The retrieved context is
+collapsed into a panel that you can expand, and **Copy prompt** copies the whole
+thing as plain text. Each entry also shows a `prompt_tokens: N` chip
 (`~` when estimated), and the context summary reports the real size, for example
 `Sending 5 messages · 2.3 kB · includes document`. Chats without an agent keep
 the plain JSON request.
@@ -332,7 +348,8 @@ the plain JSON request.
    it does not know. Small models often ignore the rule; reinforce it in the
    system prompt and the template, or use a larger model.
 4. Keep asking, with shorter and shorter questions, and watch `prompt_tokens`:
-   it stays high because the whole document is sent on every turn.
+   it stays low and roughly constant because only the retrieved chunks are sent,
+   not the whole document. Questions outside the documents are refused.
 
 ## Tests
 

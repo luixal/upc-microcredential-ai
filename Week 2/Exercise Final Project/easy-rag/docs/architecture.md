@@ -171,16 +171,20 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   document, replacing the previous one, and returns the `AgentSummary`;
   `DELETE` clears it. The text must be non-blank, free of NUL characters and at
   most `MAX_DOCUMENT_CHARS` (422 otherwise).
-- Chat with an agent (stage 09): `agent_id` is optional on `/api/chat` and
-  `/api/chat/stream`. `prepare_chat` loads the agent (404 if unknown), then
-  `build_agent_messages` returns:
-  1. a `system` message with the agent's system prompt;
-  2. the earlier turns exactly as the client sent them;
-  3. the last user message replaced by the template filled with the document.
-  It rejects a last message that is not from the user and any image part (422)
-  and agents without a document (409). The size limits still apply to the raw
-  client messages, not to the filled prompt. Without `agent_id` the request goes
-  upstream unchanged.
+- Chat with an agent (stages 09 and 15): `agent_id` is optional on `/api/chat`
+  and `/api/chat/stream`. `prepare_chat`:
+  1. loads the agent (404 if unknown) and rejects a last message that is not from
+     the user or any image part (422);
+  2. requires at least one document (409 `This agent has no documents yet.`);
+  3. retrieves the chunks for the last user message with the agent's `top_k` and
+     `threshold` (`services/retrieval.py`), ignoring chunks with no document row;
+  4. when nothing passes the threshold, returns a refusal instead of calling the
+     model;
+  5. otherwise builds the messages with the agent's system prompt, the earlier
+     turns untouched and the last user message replaced by the template filled
+     with the retrieved context and the question.
+  The size limits still apply to the raw client messages, not to the filled
+  prompt. Without `agent_id` the request goes upstream unchanged.
 - Limits: `validated_chat_request` runs after the Pydantic body validation and
   raises `422` with a readable `detail` when there are too many messages or one
   is too long. `MAX_MESSAGE_CHARS` counts text parts only, so image payloads do
@@ -220,7 +224,8 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Event | Meaning |
 | --- | --- |
 | `{"type": "delta", "content": "text"}` | A text chunk to append |
-| `{"type": "prompt", "messages": [...], "context": {"start": 0, "end": 0}}` | Agent chats only, sent first: the messages actually sent to the model and the character range of the document in the last one |
+| `{"type": "sources", "refused": false, "top_k": 4, "threshold": 0.55, "chunks": [...], "closest": {...}}` | Agent chats only, sent first: the retrieved chunks with their provenance and the best hit |
+| `{"type": "prompt", "messages": [...], "context": {"start": 0, "end": 0}}` | Agent chats only: the messages actually sent to the model and the character range of the retrieved context in the last one |
 | `{"type": "usage", "prompt_tokens": 12, "completion_tokens": 34}` | Token usage reported by the server, when available |
 | `{"type": "done"}` | The model finished normally |
 | `{"type": "error", "detail": "message"}` | Failure after the stream started |
@@ -268,10 +273,9 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
   Agent and document names are rendered with `textContent`.
 - Prompt inspector (`web/js/inspector.js`, stage 11): the `prompt` SSE event is
   stored in the query log entry. Agent entries then show a **Prompt sent** block
-  (each message with its role) instead of the JSON request; the document is
-  split out with `context.start`/`context.end` into a collapsed
-  `Document · N chars` panel with a scrollable body, and **Copy prompt** copies
-  the plain text. Entries get a `prompt_tokens: N` chip, and the context summary
+  (each message with its role) instead of the JSON request; the retrieved
+  context is split out with `context.start`/`context.end` into a collapsed
+  panel with a scrollable body, and **Copy prompt** copies the plain text. Entries get a `prompt_tokens: N` chip, and the context summary
   adds the system prompt and document overhead measured from the last `prompt`
   event (`... · includes document`). Before the event arrives, or when the
   request fails before streaming, the entry shows the plain JSON request. The
@@ -551,9 +555,37 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | One `POST` per file | The API stays simple; the UI uploads a queue file by file (stage 16). |
 | Legacy document endpoints kept until stage 16 | Each stage leaves the app working; the UI switches in stage 16. |
 
+## Retrieval chat (stage 15)
+
+- `services/retrieval.py` embeds the question with the agent's `embed_model`,
+  searches its collection for `top_k` chunks (the agent's value or the global
+  default), drops chunks without a `documents` row and keeps those with
+  similarity `>= threshold` (also per agent). `closest` is the best known hit
+  even when it is below the threshold, so a refusal can explain itself.
+- `format_context` renders each chunk as
+  `[n] Source: "<title>" · chunk <number> · similarity <x.xx>` followed by the
+  text; the prompt template is filled with that block.
+- `sources_event` carries the chunks (id, title, filename, links, chunk number,
+  similarity, text), the settings used, `refused` and `closest`.
+- With no chunk above the threshold the server does not call the model: the
+  stream is `sources`, one `delta` with the refusal text and `done`;
+  `/api/chat` returns the same text with a `sources` object.
+- The whole-document prompt builder and `AgentStore.get_source` were removed from
+  the chat path; the legacy document endpoints remain until stage 16.
+
+## Stage 15 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Retrieve with the last user message only | Simple dynamic RAG; the history is already in the upstream messages. |
+| Filter in the API, not in Chroma | `closest` must be known even when it is below the threshold. |
+| Ignore chunks without a document row | Failed ingestions can leave orphan chunks that must not reach the prompt. |
+| Refuse without calling the model | Deterministic and reliable, especially with small models. |
+| `sources` first, then `prompt` | The UI can show provenance before the answer starts; pre-stream failures stay JSON. |
+| `/api/chat` also returns `sources` | Scripts get the same provenance as the browser. |
+
 ## Planned changes
 
 
-- Stage 15: retrieval in chat with sources and refusals.
 - Stage 16: multi-file drop area, settings and sources in the UI.
 - Stage 17: calibration, Docker end to end and hardening.

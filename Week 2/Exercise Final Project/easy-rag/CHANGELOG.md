@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MAX_UPLOAD_MB` and `MAX_CHUNKS_PER_DOCUMENT` limits. Chunks are embedded in
   one batch before insertion, so embeddings failures leave nothing behind.
 
+- Stage 15, retrieval chat: agent questions are embedded and answered from the
+  top-K chunks above the agent's threshold, with a `sources` SSE event (and a
+  `sources` object in `/api/chat`) carrying the provenance and the closest hit.
+  Below the threshold the assistant refuses without calling the model. Orphan
+  chunks are ignored and the whole-document prompt is gone from the chat path.
+
 ## [0.1.0] - 2026-12-07
 
 First version of Easy RAG, started as a copy of the YACGPT project (version

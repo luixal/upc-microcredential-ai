@@ -77,6 +77,7 @@ class ChatResponse(BaseModel):
 
     model: str
     message: AssistantMessage
+    sources: dict[str, object] | None = None
 
 
 class AgentInput(BaseModel):

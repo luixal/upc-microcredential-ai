@@ -56,6 +56,7 @@ def test_chat_returns_assistant_reply() -> None:
     assert response.json() == {
         "model": "test-model",
         "message": {"role": "assistant", "content": "Hi there"},
+        "sources": None,
     }
 
     request = captured[0]

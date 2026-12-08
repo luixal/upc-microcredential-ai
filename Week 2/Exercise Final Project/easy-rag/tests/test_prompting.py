@@ -1,18 +1,20 @@
 import pytest
 
 from app.schemas import ChatMessage
-from app.services.agents import AgentSource
-from app.services.prompting import PromptError, build_agent_messages, fill_template
+from app.services.prompting import (
+    PromptError,
+    build_agent_messages,
+    fill_template,
+    validate_agent_messages,
+)
 
+SYSTEM = "Be concise."
 TEMPLATE = "Context:\n----\n{context}\n----\nQuestion: {user_input}"
+CONTEXT = "The robot is called Ada."
 
 
-def source(document: str | None = "The robot is called Ada.") -> AgentSource:
-    return AgentSource(
-        system_prompt="Be concise.",
-        prompt_template=TEMPLATE,
-        document_text=document,
-    )
+def build(messages: list[ChatMessage], context: str = CONTEXT):
+    return build_agent_messages(SYSTEM, TEMPLATE, context, messages)
 
 
 def user(text: str) -> ChatMessage:
@@ -29,14 +31,12 @@ def test_fill_template_inserts_both_values() -> None:
     assert filled.content == "Context:\n----\nDOC\n----\nQuestion: What?"
 
 
-def test_context_range_slices_the_document() -> None:
-    document = "Robots are great."
-
-    filled = fill_template(TEMPLATE, document, "Why?")
+def test_context_range_slices_the_context() -> None:
+    filled = fill_template(TEMPLATE, CONTEXT, "Why?")
 
     assert filled.context_range is not None
     start, end = filled.context_range
-    assert filled.content[start:end] == document
+    assert filled.content[start:end] == CONTEXT
 
 
 def test_placeholders_may_come_in_any_order() -> None:
@@ -48,25 +48,25 @@ def test_placeholders_may_come_in_any_order() -> None:
     assert filled.content[start:end] == "DOC"
 
 
-def test_braces_in_the_document_are_safe() -> None:
-    document = '{"key": "value", "set": {1, 2}} {0} {name}'
+def test_braces_in_the_context_are_safe() -> None:
+    context = '{"key": "value", "set": {1, 2}} {0} {name}'
 
-    filled = fill_template(TEMPLATE, document, "Parse it")
+    filled = fill_template(TEMPLATE, context, "Parse it")
 
-    assert document in filled.content
+    assert context in filled.content
     assert filled.content.endswith("Question: Parse it")
 
 
-def test_a_user_input_marker_inside_the_document_is_not_substituted() -> None:
-    document = "The marker {user_input} is part of the text."
+def test_a_user_input_marker_inside_the_context_is_not_substituted() -> None:
+    context = "The marker {user_input} is part of the text."
 
-    filled = fill_template(TEMPLATE, document, "REAL QUESTION")
+    filled = fill_template(TEMPLATE, context, "REAL QUESTION")
 
-    assert document in filled.content
+    assert context in filled.content
     assert filled.content.count("REAL QUESTION") == 1
     assert filled.context_range is not None
     start, end = filled.context_range
-    assert filled.content[start:end] == document
+    assert filled.content[start:end] == context
 
 
 def test_a_context_marker_inside_the_question_is_not_substituted() -> None:
@@ -91,46 +91,46 @@ def test_template_without_context_has_no_range() -> None:
 
 
 def test_messages_start_with_the_system_prompt() -> None:
-    prompt = build_agent_messages(source(), [user("Who is Ada?")])
+    prompt = build([user("Who is Ada?")])
 
     assert prompt.messages[0].role == "system"
-    assert prompt.messages[0].content == "Be concise."
+    assert prompt.messages[0].content == SYSTEM
     assert [message.role for message in prompt.messages] == ["system", "user"]
 
 
-def test_only_the_last_user_message_carries_the_document() -> None:
+def test_only_the_last_user_message_carries_the_context() -> None:
     history = [
         user("First question"),
         assistant("First answer"),
         user("Second question"),
     ]
 
-    prompt = build_agent_messages(source("SECRET DOC"), history)
+    prompt = build(history)
 
     assert prompt.messages[1] == history[0]
     assert prompt.messages[2] == history[1]
-    assert "SECRET DOC" not in str(prompt.messages[1].content)
-    assert "SECRET DOC" not in str(prompt.messages[2].content)
+    assert CONTEXT not in str(prompt.messages[1].content)
+    assert CONTEXT not in str(prompt.messages[2].content)
     final = prompt.messages[3].content
     assert isinstance(final, str)
-    assert "SECRET DOC" in final
+    assert CONTEXT in final
     assert final.endswith("Question: Second question")
-    assert sum(str(message.content).count("SECRET DOC") for message in prompt.messages) == 1
+    assert sum(str(message.content).count(CONTEXT) for message in prompt.messages) == 1
 
 
 def test_context_range_refers_to_the_final_message() -> None:
-    prompt = build_agent_messages(source("SECRET DOC"), [user("Hi")])
+    prompt = build([user("Hi")])
 
     final = prompt.messages[-1].content
     assert isinstance(final, str)
     assert prompt.context_range is not None
     start, end = prompt.context_range
-    assert final[start:end] == "SECRET DOC"
+    assert final[start:end] == CONTEXT
 
 
 def test_last_message_must_come_from_the_user() -> None:
     with pytest.raises(PromptError) as error:
-        build_agent_messages(source(), [user("Hi"), assistant("Hello")])
+        build([user("Hi"), assistant("Hello")])
 
     assert error.value.status_code == 422
 
@@ -145,7 +145,7 @@ def test_images_are_rejected() -> None:
     )
 
     with pytest.raises(PromptError) as error:
-        build_agent_messages(source(), [image_message])
+        build([image_message])
 
     assert error.value.status_code == 422
     assert error.value.detail == "Images are not supported with agents yet."
@@ -156,14 +156,11 @@ def test_text_only_multimodal_content_is_accepted() -> None:
         role="user", content=[{"type": "text", "text": "Plain question"}]
     )
 
-    prompt = build_agent_messages(source(), [message])
+    prompt = build([message])
 
     assert str(prompt.messages[-1].content).endswith("Question: Plain question")
 
 
-def test_agent_without_a_document_is_a_conflict() -> None:
-    with pytest.raises(PromptError) as error:
-        build_agent_messages(source(None), [user("Hi")])
-
-    assert error.value.status_code == 409
-    assert error.value.detail == "This agent has no document yet."
+def test_validate_agent_messages_rejects_empty_roles() -> None:
+    with pytest.raises(PromptError):
+        validate_agent_messages([assistant("Hello")])
