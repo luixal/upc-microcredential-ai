@@ -160,3 +160,18 @@ class AgentDetail(AgentSummary):
     top_k: int
     threshold: float
     embed_model: str
+
+
+class DocumentSummary(BaseModel):
+    """One ingested document of an agent."""
+
+    id: str
+    filename: str
+    title: str
+    doc_url: str
+    md_url: str
+    size_bytes: int
+    chunk_count: int
+    chunking_strategy: str
+    chunking_params: str
+    ingested_at: str

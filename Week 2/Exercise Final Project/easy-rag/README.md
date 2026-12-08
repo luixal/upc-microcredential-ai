@@ -4,10 +4,10 @@ Easy RAG is a small ChatGPT-like web app, with agents that answer from your
 documents, plus a FastAPI API layer that sits between the web UI and any
 OpenAI-compatible model server (Ollama by default).
 
-The project is built stage by stage. **Current state (stage 13):** agents now
-carry their own retrieval and chunking settings and a document registry; the
-retrieval foundations are in place (embeddings client, vector store and safe
-`/static`). Ingestion and retrieval arrive in the next stages. The composer has a model
+The project is built stage by stage. **Current state (stage 14):** agents carry
+their own retrieval and chunking settings and a document registry, and documents
+can be uploaded, converted to Markdown, chunked and stored in the agent's
+collection. Retrieval in chat arrives in stage 15. The composer has a model
 picker fed by the model server's catalogue, the UI keeps the conversation in
 memory and sends the whole history with every request, a details sidebar shows
 token counters and the request/response log, images can be attached, and
@@ -217,7 +217,8 @@ Pull the embedding model on the model server:
 ollama pull nomic-embed-text
 ```
 
-Ingestion, retrieval and the per-agent settings arrive in stages 14-16.
+Documents can already be ingested (stage 14); retrieval in chat arrives in
+stage 15 and the multi-file UI in stage 16.
 
 ## Agents API
 
@@ -247,17 +248,28 @@ returned by the API.
 `GET /api/config` exposes `default_prompt_template` (the starting template for
 new agents) and `max_document_chars`.
 
-### Document
+### Documents
 
 ```bash
-curl -X PUT http://localhost:8000/api/agents/<id>/document \
-  -H "Content-Type: application/json" \
-  -d '{"name":"robots.txt","text":"Robotland builds friendly robots. The CEO is Ada."}'
-curl -X DELETE http://localhost:8000/api/agents/<id>/document
+curl -X POST http://localhost:8000/api/agents/<id>/documents \
+  -F "file=@notes.pdf"
+curl http://localhost:8000/api/agents/<id>/documents   # list, newest first
 ```
 
-Documents are plain text, at most `MAX_DOCUMENT_CHARS` characters (`422`
-otherwise). Uploading replaces the previous document.
+Each upload is converted to Markdown with markitdown (`.pdf`, `.docx`, `.pptx`,
+`.xlsx`, `.html`, `.txt`, `.md`, `.csv`), the original and the Markdown are stored
+under `DATA_DIR/static` and linked, and the text is chunked with the agent's
+chunking settings and inserted into its collection with its provenance
+(document, title, chunk number, similarity later, and the chunking parameters).
+
+Limits: `MAX_UPLOAD_MB` per file and `MAX_CHUNKS_PER_DOCUMENT` per document.
+Errors are `415` (unsupported type), `413` (too large), `422` (empty, no text or
+too many chunks) and `502`/`504` when the embeddings server fails. The chunks are
+embedded in one batch before anything is inserted, so an embeddings failure
+leaves no half-ingested document.
+
+The single-document endpoints (`PUT`/`DELETE /api/agents/{id}/document`) are the
+legacy stage 09 feature and will be removed in stage 16.
 
 ### Chatting with an agent
 
@@ -364,6 +376,8 @@ Everything is configured through environment variables, read only in
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
 | `MAX_DOCUMENT_CHARS` | Maximum size in characters of an agent's document | `50000` |
+| `MAX_UPLOAD_MB` | Maximum size in megabytes of an uploaded document | `20` |
+| `MAX_CHUNKS_PER_DOCUMENT` | Maximum number of chunks one document may produce | `500` |
 | `HOST` | Interface to listen on | `0.0.0.0` |
 | `PORT` | Port to listen on | `8000` |
 | `LOG_LEVEL` | Logging level | `info` |

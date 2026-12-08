@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent removes its documents, vector collection and files. The SQLite schema is
   migrated additively for stage 12 databases.
 
+- Stage 14, ingestion and upload: `POST /api/agents/{id}/documents` converts a
+  file with markitdown, stores the original and its Markdown under `/static`,
+  chunks it with the agent's settings (`chars` or `sections`) and inserts the
+  chunks with their provenance; `GET` lists the agent's documents. New
+  `MAX_UPLOAD_MB` and `MAX_CHUNKS_PER_DOCUMENT` limits. Chunks are embedded in
+  one batch before insertion, so embeddings failures leave nothing behind.
+
 ## [0.1.0] - 2026-12-07
 
 First version of Easy RAG, started as a copy of the YACGPT project (version

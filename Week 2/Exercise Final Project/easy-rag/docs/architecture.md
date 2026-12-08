@@ -45,6 +45,9 @@ app/
     prompting.py   fill_template and build_agent_messages (agent prompts)
     embeddings.py  synchronous client for OpenAI-compatible /embeddings
     vectors.py     adapter around collections-manager; the only Chroma-aware module
+    conversion.py  markitdown conversion and the supported extensions
+    chunking.py    chars and sections chunking
+    ingestion.py   upload -> markdown -> chunks -> collection -> document row
 web/
   index.html       chat page: history list, textarea, send/stop, new chat
   favicon.svg      brand mark as the browser favicon
@@ -70,6 +73,9 @@ tests/
   test_embeddings.py  embeddings client, errors and credential handling
   test_vectors.py  vector store adapter: ranking, threshold, persistence, destroy
   test_static.py   /static headers, attachments and path traversal
+  test_chunking.py  chars and sections strategies
+  test_conversion.py  markitdown conversion of the supported formats
+  test_ingestion.py  upload, chunking, provenance, limits and embeddings failures
   conftest.py      removes app env variables before each test
   fakes.py         deterministic FakeEmbedder for tests
 docs/              requirements, architecture, roadmap, stages
@@ -132,9 +138,9 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   5. When the browser disconnects, the response generator is closed and
      `ChatStream.aclose()` closes the upstream response and HTTP client, so the
      model server stops generating.
-- `GET /api/config` → `{"max_messages": ..., "max_message_chars": ...,
-  "default_model": ...}`. Only public settings are returned; never URLs or
-  credentials.
+- `GET /api/config` → the request limits, the default model and prompt template,
+  the upload limits and allowed extensions, and the retrieval defaults. Only
+  public settings are returned; never URLs or credentials.
 - `GET /api/models` proxies `{MODELS_API_URL}/models` and returns
   `{"models": [{"id": ..., "running": bool, "supports_images": bool | null}]}`.
   Running flags are best effort: when the base URL ends in `/v1`, Ollama's
@@ -156,6 +162,11 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   replaces the fields and settings and leaves the documents and the embedding
   model untouched. `DELETE` also removes the agent's document rows, its vector
   collection and its uploaded files; failures removing files are logged.
+- `POST /api/agents/{id}/documents` (multipart, one `file`) ingests a document
+  (stage 14) and returns its `DocumentSummary` (201); `GET` lists the agent's
+  documents, newest first. Supported extensions, `MAX_UPLOAD_MB` and
+  `MAX_CHUNKS_PER_DOCUMENT` bound the upload; errors are 404, 413, 415, 422,
+  502/504.
 - `PUT /api/agents/{id}/document` (`{"name", "text"}`) stores the plain-text
   document, replacing the previous one, and returns the `AgentSummary`;
   `DELETE` clears it. The text must be non-blank, free of NUL characters and at
@@ -512,10 +523,37 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | `documents` rows deleted explicitly with the agent | SQLite foreign keys are off by default; the store keeps the deletion in one transaction. |
 | Deleting the collection and files after the database row | A failure while cleaning does not resurrect an agent; leftovers are logged. |
 
+## Ingestion (stage 14)
+
+- `ingestion.ingest_document` validates the extension and the size, writes the
+  original under `DATA_DIR/static/documents/<agent>/<doc_id>/original/`, converts
+  it with markitdown, writes the Markdown next to it, takes the title from the
+  first `#` heading (or the file name) and chunks the text with the agent's
+  settings.
+- Chunks are embedded in one batch (`VectorStore.embed_texts`) and cached, so the
+  inserts do not call the embeddings endpoint again and a failure happens before
+  the first insert. Insert failures clean up the files; any inserted chunks are
+  ignored by retrieval because they have no `documents` row.
+- A per-agent lock serialises ingestions into the same collection.
+- Chunk metadata is scalar only (Chroma requirement): `source`, `doc_url`,
+  `md_url`, `title`, `filename`, `chunk_number`, `chunking_strategy`,
+  `chunking_params`, `ingested_at`. The document row is written last.
+- The document row and its folder share one id, so `DocumentSummary.id` is the
+  same id used in the URLs and in the chunk `source`.
+
+## Stage 14 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| markitdown for conversion | One library covers PDF, DOCX, PPTX, XLSX, HTML, text and CSV. |
+| JSON batch embedding before inserts | The vector library cannot delete chunks, so a failure must happen before the first insert. |
+| Documents stored under `/static` | Every chunk can link back to the original and its Markdown. |
+| One `POST` per file | The API stays simple; the UI uploads a queue file by file (stage 16). |
+| Legacy document endpoints kept until stage 16 | Each stage leaves the app working; the UI switches in stage 16. |
+
 ## Planned changes
 
 
-- Stage 14: conversion, chunking and the upload API.
 - Stage 15: retrieval in chat with sources and refusals.
 - Stage 16: multi-file drop area, settings and sources in the UI.
 - Stage 17: calibration, Docker end to end and hardening.

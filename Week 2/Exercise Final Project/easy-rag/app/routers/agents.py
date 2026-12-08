@@ -4,12 +4,19 @@ import logging
 import shutil
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from app.config import Settings, get_settings
 from app.dependencies import get_agent_store, get_vector_store
-from app.schemas import AgentDetail, AgentInput, AgentSummary, DocumentInput
-from app.services.agents import AgentRecord, AgentStore
+from app.schemas import (
+    AgentDetail,
+    AgentInput,
+    AgentSummary,
+    DocumentInput,
+    DocumentSummary,
+)
+from app.services.agents import AgentRecord, AgentStore, DocumentRecord
+from app.services.ingestion import ingest_document
 from app.services.vectors import VectorStore
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
@@ -69,6 +76,21 @@ def _stored_values(record: AgentRecord, settings: Settings) -> dict[str, object]
         "top_k": _pick(record.top_k, settings.retrieval_top_k),
         "threshold": _pick(record.threshold, settings.retrieval_threshold),
     }
+
+
+def _document_summary(record: DocumentRecord) -> DocumentSummary:
+    return DocumentSummary(
+        id=record.id,
+        filename=record.filename,
+        title=record.title,
+        doc_url=record.doc_url,
+        md_url=record.md_url,
+        size_bytes=record.size_bytes,
+        chunk_count=record.chunk_count,
+        chunking_strategy=record.chunking_strategy,
+        chunking_params=record.chunking_params,
+        ingested_at=record.ingested_at,
+    )
 
 
 def _detail(record: AgentRecord, settings: Settings) -> AgentDetail:
@@ -167,6 +189,38 @@ def delete_agent(
         raise _not_found()
     _remove_agent_data(settings.data_dir, agent_id, vectors)
     return Response(status_code=204)
+
+
+@router.post(
+    "/{agent_id}/documents", response_model=DocumentSummary, status_code=201
+)
+def upload_document(
+    agent_id: str,
+    file: UploadFile = File(...),
+    store: AgentStore = Depends(get_agent_store),
+    vectors: VectorStore = Depends(get_vector_store),
+    settings: Settings = Depends(get_settings),
+) -> DocumentSummary:
+    """Convert, chunk and store one uploaded document for the agent."""
+    agent = store.get(agent_id)
+    if agent is None:
+        raise _not_found()
+    content = file.file.read()
+    file.file.close()
+    record = ingest_document(
+        settings, store, vectors, agent, file.filename or "document", content
+    )
+    return _document_summary(record)
+
+
+@router.get("/{agent_id}/documents", response_model=list[DocumentSummary])
+def list_documents(
+    agent_id: str, store: AgentStore = Depends(get_agent_store)
+) -> list[DocumentSummary]:
+    """List the agent's ingested documents, newest first."""
+    if store.get(agent_id) is None:
+        raise _not_found()
+    return [_document_summary(record) for record in store.list_documents(agent_id)]
 
 
 @router.put("/{agent_id}/document", response_model=AgentSummary)

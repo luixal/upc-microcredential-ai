@@ -58,15 +58,37 @@ class VectorStore:
         self._embedder = embedder or EmbeddingsClient(settings)
         self._collections: dict[str, collections_manager.Collection] = {}
         self._lock = threading.Lock()
+        # Texts embedded in advance, keyed by (agent_id, model), so an ingestion
+        # can embed one batch before inserting and inserts do not embed again.
+        self._precomputed: dict[tuple[str, str], dict[str, list[float]]] = {}
 
     def _directory(self, agent_id: str) -> Path:
         return Path(self._settings.data_dir) / COLLECTIONS_DIRNAME / agent_id
 
-    def _embedding_function(self, model: str):
+    def _embedding_function(self, agent_id: str, model: str):
         def embed(texts: Sequence[str]) -> list[list[float]]:
-            return self._embedder.embed(model, texts)
+            cache = self._precomputed.setdefault((agent_id, model), {})
+            missing = [text for text in texts if text not in cache]
+            if missing:
+                vectors = self._embedder.embed(model, missing)
+                cache.update(zip(missing, vectors))
+            return [cache[text] for text in texts]
 
         return embed
+
+    def embed_texts(
+        self, agent_id: str, model: str, texts: Sequence[str]
+    ) -> list[list[float]]:
+        """Embed texts in one batch and keep them for the next inserts."""
+        vectors = self._embedder.embed(model, texts)
+        cache = self._precomputed.setdefault((agent_id, model), {})
+        cache.update(zip(texts, vectors))
+        return vectors
+
+    def clear_embeddings(self, agent_id: str) -> None:
+        """Forget the texts precomputed for an agent."""
+        for key in [key for key in self._precomputed if key[0] == agent_id]:
+            del self._precomputed[key]
 
     def open_collection(
         self, agent_id: str, embed_model: str
@@ -82,7 +104,9 @@ class VectorStore:
                     description=f"Documents for agent {agent_id}",
                     metric="cosine",
                     persist_path=str(directory),
-                    embedding_function=self._embedding_function(embed_model),
+                    embedding_function=self._embedding_function(
+                        agent_id, embed_model
+                    ),
                 )
                 self._collections[agent_id] = collection
             return collection
@@ -130,6 +154,7 @@ class VectorStore:
         """
         with self._lock:
             self._collections.pop(agent_id, None)
+        self.clear_embeddings(agent_id)
         # Chroma caches systems by path, so a re-created folder would come back
         # with the old chunks. Dropping the cache makes the next open start fresh.
         SharedSystemClient.clear_system_cache()

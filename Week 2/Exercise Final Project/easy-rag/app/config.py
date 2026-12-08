@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     max_document_chars: int = Field(default=50000, ge=1)
 
+    # Uploads.
+    max_upload_mb: int = Field(default=20, ge=1)
+    max_chunks_per_document: int = Field(default=500, ge=1)
+
     # HTTP server.
     host: str = "0.0.0.0"
     port: int = Field(default=8000, ge=1, le=65535)

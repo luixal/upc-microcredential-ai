@@ -13,6 +13,8 @@ from app.routers import chat
 from app.routers.agents import router as agents_router
 from app.routers.config import router as config_router
 from app.routers.models import router as models_router
+from app.services.embeddings import EmbeddingError
+from app.services.ingestion import IngestionError
 from app.services.llm_client import ModelServerError
 from app.static_files import SafeStaticFiles
 
@@ -47,6 +49,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, exc: ModelServerError
     ) -> JSONResponse:
         """Translate model server failures into ``{"detail": ...}`` responses."""
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+    @app.exception_handler(EmbeddingError)
+    async def embedding_error_handler(
+        request: Request, exc: EmbeddingError
+    ) -> JSONResponse:
+        """Translate embeddings failures into ``{"detail": ...}`` responses."""
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+    @app.exception_handler(IngestionError)
+    async def ingestion_error_handler(
+        request: Request, exc: IngestionError
+    ) -> JSONResponse:
+        """Translate ingestion failures into ``{"detail": ...}`` responses."""
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     @app.get("/health")

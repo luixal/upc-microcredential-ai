@@ -24,6 +24,8 @@ ENV_VARS = (
     "MAX_MESSAGE_CHARS",
     "DATA_DIR",
     "MAX_DOCUMENT_CHARS",
+    "MAX_UPLOAD_MB",
+    "MAX_CHUNKS_PER_DOCUMENT",
     "HOST",
     "PORT",
     "LOG_LEVEL",
@@ -57,6 +59,8 @@ def test_defaults() -> None:
     assert settings.max_message_chars == 8000
     assert settings.data_dir == Path("./data")
     assert settings.max_document_chars == 50000
+    assert settings.max_upload_mb == 20
+    assert settings.max_chunks_per_document == 500
     assert settings.host == "0.0.0.0"
     assert settings.port == 8000
     assert settings.log_level == "info"
@@ -82,6 +86,8 @@ def test_values_are_overridden_by_environment(
     monkeypatch.setenv("MAX_MESSAGE_CHARS", "120")
     monkeypatch.setenv("DATA_DIR", "/srv/easy-rag")
     monkeypatch.setenv("MAX_DOCUMENT_CHARS", "1234")
+    monkeypatch.setenv("MAX_UPLOAD_MB", "5")
+    monkeypatch.setenv("MAX_CHUNKS_PER_DOCUMENT", "42")
     monkeypatch.setenv("HOST", "127.0.0.1")
     monkeypatch.setenv("PORT", "9000")
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
@@ -105,6 +111,8 @@ def test_values_are_overridden_by_environment(
     assert settings.max_message_chars == 120
     assert settings.data_dir == Path("/srv/easy-rag")
     assert settings.max_document_chars == 1234
+    assert settings.max_upload_mb == 5
+    assert settings.max_chunks_per_document == 42
     assert settings.host == "127.0.0.1"
     assert settings.port == 9000
     assert settings.log_level == "debug"
@@ -140,6 +148,8 @@ def test_get_settings_is_cached() -> None:
         ("RETRIEVAL_TOP_K", "21"),
         ("RETRIEVAL_THRESHOLD", "-0.1"),
         ("RETRIEVAL_THRESHOLD", "1.1"),
+        ("MAX_UPLOAD_MB", "0"),
+        ("MAX_CHUNKS_PER_DOCUMENT", "0"),
     ],
 )
 def test_invalid_rag_settings_are_rejected(

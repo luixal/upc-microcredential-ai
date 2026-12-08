@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.config import Settings, get_settings
 from app.prompts import DEFAULT_PROMPT_TEMPLATE
+from app.services.conversion import SUPPORTED_EXTENSIONS
 
 router = APIRouter(prefix="/api", tags=["config"])
 
@@ -33,6 +34,8 @@ class PublicConfig(BaseModel):
     default_model: str | None
     default_prompt_template: str
     max_document_chars: int
+    max_upload_mb: int
+    allowed_extensions: list[str]
     chunking_defaults: ChunkingDefaults
     retrieval_defaults: RetrievalDefaults
 
@@ -46,6 +49,8 @@ async def config(settings: Settings = Depends(get_settings)) -> PublicConfig:
         default_model=settings.default_model,
         default_prompt_template=DEFAULT_PROMPT_TEMPLATE,
         max_document_chars=settings.max_document_chars,
+        max_upload_mb=settings.max_upload_mb,
+        allowed_extensions=list(SUPPORTED_EXTENSIONS),
         chunking_defaults=ChunkingDefaults(
             strategy=settings.chunk_strategy,
             size=settings.chunk_size,

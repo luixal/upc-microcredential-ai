@@ -331,10 +331,11 @@ class AgentStore:
         chunking_strategy: str,
         chunking_params: str,
         embed_model: str,
+        document_id: str | None = None,
     ) -> DocumentRecord:
-        """Record an ingested document."""
+        """Record an ingested document under its ingestion id when given."""
         document = DocumentRecord(
-            id=uuid.uuid4().hex,
+            id=document_id or uuid.uuid4().hex,
             agent_id=agent_id,
             filename=filename,
             title=title,
