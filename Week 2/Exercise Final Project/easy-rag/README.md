@@ -14,6 +14,23 @@ request, a details sidebar shows token counters and the request/response log,
 images can be attached, and assistant replies are rendered as Markdown. The
 sidebar shows the prompt actually sent to the model.
 
+## RAG features
+
+- **Agents:** per-agent retrieval and chunking settings, plus any number of
+  documents.
+- **Ingestion:** drop several files at once; they wait for **Save**, then upload
+  one by one in a progress popup with **Cancel remaining**.
+- **Documents:** the list shows chunk count, strategy and date; `Markdown` opens
+  rendered in a modal, and each document has a trash button to delete it on its
+  own.
+- **Answers:** top-K retrieval above the threshold, a collapsible Sources panel
+  with links and similarities, and a rendered Markdown preview of each retrieved
+  chunk.
+- **Refusal:** when nothing is relevant, the assistant refuses without calling
+  the model and shows the closest match.
+- **Feedback:** an in-app result modal after saving, and in-app confirmation
+  dialogs for deletions and switching agents.
+
 ## Requirements
 
 - Python 3.12+ (the Docker image uses `python:3.12-slim`)
@@ -70,8 +87,8 @@ curl http://localhost:8000/health   # {"status":"ok"}
 Then open <http://localhost:8000/>.
 
 For the UI to work, set `DEFAULT_MODEL` in `.env` to a model the server exposes
-(or send `model` explicitly to the API). The UI sends only the latest message
-until conversation history lands in stage 04.
+(or send `model` explicitly to the API). The UI keeps the whole current
+conversation and sends it with every request.
 
 ## Chat API
 
@@ -129,11 +146,12 @@ The UI keeps the history of the current chat in memory and sends the whole
 history with each request, so follow-up questions work. A page reload starts a
 new chat, and **New chat** clears the history and the message list.
 
-`GET /api/config` exposes the public settings the UI needs:
-`{"max_messages": 50, "max_message_chars": 8000, "default_model": "..."}`. The
-API rejects requests above the limits with `422` and a clear message; the UI
-trims the oldest messages (never starting the context with an assistant
-message) and shows a notice when it does.
+`GET /api/config` exposes the public settings the UI needs: request limits,
+default model and prompt template, allowed upload types and size, and the
+global chunking and retrieval defaults. The API rejects requests above the
+limits with `422` and a clear message; the UI trims the oldest messages (never
+starting the context with an assistant message) and shows a notice when it
+does.
 
 ### Models
 
@@ -197,7 +215,7 @@ Agents answer from their own collection of documents (RAG):
 - embeddings come from any OpenAI-compatible `/embeddings` endpoint: `EMBED_MODEL`
   (default `nomic-embed-text`), `EMBEDDINGS_API_URL` and `EMBEDDINGS_API_KEY`,
   falling back to the chat server URL and key when empty;
-- downloaded documents and their Markdown versions live under `DATA_DIR/static`,
+- uploaded documents and their Markdown versions live under `DATA_DIR/static`,
   served at `/static` with safe headers (HTML, SVG and XML are attachments);
 - the vector store lives in `DATA_DIR/collections`, one collection per agent;
 - chunking and retrieval have global defaults (`CHUNK_*` and `RETRIEVAL_*` in the
@@ -206,8 +224,8 @@ Agents answer from their own collection of documents (RAG):
   and the agent API stores the effective values per agent; the embedding model of
   an agent is fixed when it is created.
 
-Deleting an agent also deletes its document rows, its vector collection and its
-uploaded files.
+Deleting a document removes its row, its stored files and its chunks; deleting
+an agent also removes its document rows, collection and uploaded files.
 
 Pull the embedding model on the model server:
 
@@ -215,8 +233,9 @@ Pull the embedding model on the model server:
 ollama pull nomic-embed-text
 ```
 
-Documents are ingested from the UI in stage 16 (several files at once), and
-chat retrieves the relevant chunks with their sources (stage 15).
+The UI uploads several files at once and chat retrieves the relevant chunks
+with their sources. See [`docs/ingestion-retrieval-flow.png`](docs/ingestion-retrieval-flow.png)
+for the full ingestion and retrieval flow.
 
 ## Agents API
 
@@ -329,12 +348,12 @@ button. The dialog lists agents and lets you create, edit and delete them.
   **Cancel remaining**; the file already in flight is allowed to finish, so the
   page never claims to have stopped something the server may already be
   ingesting. Files wait for **Save**, which closes the dialog and starts the
-  uploads. The saved
-  list shows only the ingested files: name (link to the original), a
-  `Markdown` button that opens the rendered Markdown in a modal, the chunk
-  count, the strategy and the date, plus a trash button to delete that document
-  on its own (with an in-app confirmation). Deleting the agent deletes all its
-  documents too.
+  uploads. The saved list shows only the ingested files: name (link to the
+  original), a `Markdown` button that opens the rendered Markdown in a modal,
+  the chunk count, the strategy and the date, plus a trash button to delete
+  that document on its own. Deleting a document or the agent asks for
+  confirmation in the app's own dialog; deleting the agent also deletes all
+  its documents.
 
 Saving an agent closes the dialog. If files were waiting, the upload popup runs
 first and then a result modal confirms `Agent "X" was saved successfully.` with
@@ -355,8 +374,8 @@ disabled while an agent is active, and a reload starts with "No agent".
 When you chat with an agent, the first sidebar block of each query is **Prompt
 sent** instead of the raw request: the system prompt, your earlier turns and the
 filled template, in the order they went to the model. The retrieved context is
-collapsed into a panel that you can expand, and **Copy prompt** copies the whole
-thing as plain text. Each entry also shows a `prompt_tokens: N` chip
+collapsed into a `Retrieved context · N chunks` panel that you can expand, and
+**Copy prompt** copies the whole thing as plain text. Each entry also shows a `prompt_tokens: N` chip
 (`~` when estimated), and the context summary reports the real size, for example
 `Sending 5 messages · 2.3 kB · includes retrieved context`. Chats without an
 agent keep the plain JSON request.
@@ -438,3 +457,4 @@ docs/       requirements, architecture, roadmap, stages/
 - `docs/architecture.md` – structure and design decisions
 - `docs/roadmap.md` – stage list and status
 - `docs/stages/` – detailed scope per stage
+- `docs/ingestion-retrieval-flow.png` – ingestion and retrieval diagram
