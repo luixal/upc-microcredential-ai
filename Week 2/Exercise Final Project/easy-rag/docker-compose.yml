@@ -13,7 +13,6 @@ services:
       # Request limits, overridable from .env or the shell.
       MAX_MESSAGES: ${MAX_MESSAGES:-50}
       MAX_MESSAGE_CHARS: ${MAX_MESSAGE_CHARS:-8000}
-      MAX_DOCUMENT_CHARS: ${MAX_DOCUMENT_CHARS:-50000}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
       MAX_CHUNKS_PER_DOCUMENT: ${MAX_CHUNKS_PER_DOCUMENT:-500}
       # Embeddings for retrieval, overridable from .env or the shell.

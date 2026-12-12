@@ -205,3 +205,40 @@ def ingest_document(
         raise IngestionError(
             500, "The document was stored but could not be registered."
         ) from exc
+
+
+def remove_document(
+    settings: Settings,
+    store: AgentStore,
+    vectors: VectorStore,
+    agent: AgentRecord,
+    document_id: str,
+) -> DocumentRecord | None:
+    """Delete one document row, its folder and its chunks.
+
+    The row goes first: if the vector deletion fails, the remaining chunks are
+    orphans that retrieval already ignores. The folder is removed best effort.
+    Returns None when the document does not belong to the agent.
+    """
+    with _agent_lock(agent.id):
+        document = store.get_document(agent.id, document_id)
+        if document is None or not store.delete_document(agent.id, document_id):
+            return None
+
+        folder = (
+            Path(settings.data_dir)
+            / "static"
+            / "documents"
+            / agent.id
+            / document_id
+        )
+        _remove(folder)
+
+        embed_model = agent.embed_model or settings.embed_model
+        try:
+            vectors.delete_source(agent.id, embed_model, document_id)
+        except VectorStoreError:
+            logger.exception(
+                "Could not remove the chunks of document %s", document_id
+            )
+        return document

@@ -22,7 +22,7 @@ Status values: `todo` | `in progress` | `done`
 | 13 | Agent RAG settings | Per-agent chunking and retrieval settings, documents table, full agent delete | FR-13 | done |
 | 14 | Ingestion and upload | markitdown conversion, chunking, upload API for several documents | FR-10 | done |
 | 15 | Retrieval chat | Top-K retrieval above a threshold, sources event, honest refusal | FR-11, FR-12 | done |
-| 16 | RAG UI | Multi-file drop area, settings in the dialog, sources panel, legacy removal | FR-10, FR-11, FR-13 | todo |
+| 16 | RAG UI | Multi-file drop area, settings in the dialog, sources panel, legacy removal | FR-10, FR-11, FR-13 | done |
 | 17 | Calibration and delivery | Measured defaults, Docker end to end, hardening, report notes | FR-11, FR-12, NFR-2, NFR-5 | todo |
 
 ## Ideas for later (not scheduled)

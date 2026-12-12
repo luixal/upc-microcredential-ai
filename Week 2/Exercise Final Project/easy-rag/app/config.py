@@ -50,7 +50,6 @@ class Settings(BaseSettings):
 
     # Persistent data (SQLite database with the agents).
     data_dir: Path = Path("./data")
-    max_document_chars: int = Field(default=50000, ge=1)
 
     # Uploads.
     max_upload_mb: int = Field(default=20, ge=1)

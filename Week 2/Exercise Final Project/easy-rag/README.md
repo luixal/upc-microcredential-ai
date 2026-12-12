@@ -4,17 +4,15 @@ Easy RAG is a small ChatGPT-like web app, with agents that answer from your
 documents, plus a FastAPI API layer that sits between the web UI and any
 OpenAI-compatible model server (Ollama by default).
 
-The project is built stage by stage. **Current state (stage 15):** agents carry
-their own retrieval and chunking settings and a document registry, documents can
-be uploaded, converted, chunked and stored, and chat with an agent answers from
-the retrieved chunks with their sources, refusing honestly when nothing is
-relevant. The composer has a model
-picker fed by the model server's catalogue, the UI keeps the conversation in
-memory and sends the whole history with every request, a details sidebar shows
-token counters and the request/response log, images can be attached, and
-assistant replies are rendered as Markdown. The API can also store agents (name,
-system prompt, prompt template, one text document) and chat with them from the
-page, and the sidebar shows the prompt actually sent to the model.
+The project is built stage by stage. **Current state (stage 16):** agents carry
+their own retrieval and chunking settings and a document registry, several
+documents can be dragged or chosen at once, and chat with an agent answers from
+the retrieved chunks with a sources panel, refusing honestly when nothing is
+relevant. The composer has a model picker fed by the model server's catalogue,
+the UI keeps the conversation in memory and sends the whole history with every
+request, a details sidebar shows token counters and the request/response log,
+images can be attached, and assistant replies are rendered as Markdown. The
+sidebar shows the prompt actually sent to the model.
 
 ## Requirements
 
@@ -194,8 +192,7 @@ reports usage and are marked `~` when estimated.
 
 ## Retrieval
 
-Agents will answer from their own collection of documents (RAG). The foundation
-is in place:
+Agents answer from their own collection of documents (RAG):
 
 - embeddings come from any OpenAI-compatible `/embeddings` endpoint: `EMBED_MODEL`
   (default `nomic-embed-text`), `EMBEDDINGS_API_URL` and `EMBEDDINGS_API_KEY`,
@@ -218,15 +215,15 @@ Pull the embedding model on the model server:
 ollama pull nomic-embed-text
 ```
 
-Documents can already be ingested (stage 14); retrieval in chat arrives in
-stage 15 and the multi-file UI in stage 16.
+Documents are ingested from the UI in stage 16 (several files at once), and
+chat retrieves the relevant chunks with their sources (stage 15).
 
 ## Agents API
 
 An agent has a name, a system prompt, a prompt template with two gaps
-(`{context}` and `{user_input}`), retrieval and chunking settings, and (until the
-document pipeline lands) one plain-text document. Agents are stored in a SQLite
-database (`agents.db` inside `DATA_DIR`).
+(`{context}` and `{user_input}`), retrieval and chunking settings, and any number
+of ingested documents. Agents are stored in a SQLite database (`agents.db` inside
+`DATA_DIR`).
 
 ```bash
 curl -X POST http://localhost:8000/api/agents \
@@ -247,7 +244,8 @@ the global defaults, `chunk_overlap` must be smaller than `chunk_size`, and the
 agent's `embed_model` is fixed when it is created. The document text is never
 returned by the API.
 `GET /api/config` exposes `default_prompt_template` (the starting template for
-new agents) and `max_document_chars`.
+new agents), the global chunking and retrieval defaults, and the upload limits
+the UI validates against.
 
 ### Documents
 
@@ -255,6 +253,7 @@ new agents) and `max_document_chars`.
 curl -X POST http://localhost:8000/api/agents/<id>/documents \
   -F "file=@notes.pdf"
 curl http://localhost:8000/api/agents/<id>/documents   # list, newest first
+curl -X DELETE http://localhost:8000/api/agents/<id>/documents/<document_id>
 ```
 
 Each upload is converted to Markdown with markitdown (`.pdf`, `.docx`, `.pptx`,
@@ -267,10 +266,8 @@ Limits: `MAX_UPLOAD_MB` per file and `MAX_CHUNKS_PER_DOCUMENT` per document.
 Errors are `415` (unsupported type), `413` (too large), `422` (empty, no text or
 too many chunks) and `502`/`504` when the embeddings server fails. The chunks are
 embedded in one batch before anything is inserted, so an embeddings failure
-leaves no half-ingested document.
-
-The single-document endpoints (`PUT`/`DELETE /api/agents/{id}/document`) are the
-legacy stage 09 feature and will be removed in stage 16.
+leaves no half-ingested document. Deleting a document removes its row, its
+stored original and Markdown, and its chunks; unknown documents return `404`.
 
 ### Chatting with an agent
 
@@ -317,15 +314,40 @@ With Docker Compose the database lives in the named volume `easy-rag-data`
 ### Agents in the UI
 
 The header has an **Agent** selector (default "No agent") and a **Manage agents**
-button. The dialog lists agents and lets you create, edit and delete them: name,
-system prompt, prompt template (prefilled with the default one) and a `.txt` or
-`.md` document that is read in the browser and uploaded. Templates must contain
-`{context}` and `{user_input}`, and documents are checked against
-`MAX_DOCUMENT_CHARS` before uploading.
+button. The dialog lists agents and lets you create, edit and delete them.
+
+- **Retrieval and chunking:** `Top K`, `Similarity threshold`, `Chunking
+  strategy`, `Chunk size`, `Chunk overlap` and `Heading level`, prefilled with
+  the global defaults for a new agent and with its saved values for an existing
+  one. The heading level is disabled for the `chars` strategy, validation
+  mirrors the server, and old documents keep the settings they were ingested
+  with.
+- **Documents:** drag several files onto the dashed area or click it (Enter or
+  Space also work) to open the multi-file chooser. Each file is checked for its
+  extension and size and uploaded in its own request. A popup shows the live
+  status (`Queued`, `Ingesting…`, `Done · N chunks`, or the error) and offers
+  **Cancel remaining**; the file already in flight is allowed to finish, so the
+  page never claims to have stopped something the server may already be
+  ingesting. Files wait for **Save**, which closes the dialog and starts the
+  uploads. The saved
+  list shows only the ingested files: name (link to the original), a
+  `Markdown` button that opens the rendered Markdown in a modal, the chunk
+  count, the strategy and the date, plus a trash button to delete that document
+  on its own (with an in-app confirmation). Deleting the agent deletes all its
+  documents too.
+
+Saving an agent closes the dialog. If files were waiting, the upload popup runs
+first and then a result modal confirms `Agent "X" was saved successfully.` with
+an OK icon and an **Accept** button; upload failures or a cancellation are
+listed in the same modal.
 
 Picking an agent starts a new chat (asking first if one is in progress) and shows
-a strip with the agent and its document. Messages then include `agent_id`, so the
-server retrieves the relevant chunks and fills the template with them. Images are
+a strip with the agent and its document count. Messages then include `agent_id`,
+so the server retrieves the relevant chunks and fills the template with them.
+Under an answer, **Sources (N)** lists each chunk with its title (link to the
+original), a `Markdown` button that opens that retrieved chunk rendered in a
+modal, the chunk number and the similarity. When nothing is relevant the answer
+is a muted refusal with the closest match and no token counts. Images are
 disabled while an agent is active, and a reload starts with "No agent".
 
 ### Prompt inspector
@@ -336,20 +358,20 @@ filled template, in the order they went to the model. The retrieved context is
 collapsed into a panel that you can expand, and **Copy prompt** copies the whole
 thing as plain text. Each entry also shows a `prompt_tokens: N` chip
 (`~` when estimated), and the context summary reports the real size, for example
-`Sending 5 messages · 2.3 kB · includes document`. Chats without an agent keep
-the plain JSON request.
+`Sending 5 messages · 2.3 kB · includes retrieved context`. Chats without an
+agent keep the plain JSON request.
 
 ### Try it
 
-1. Create an agent in **Manage agents**, upload a short text or Markdown file and
-   select the agent.
-2. Ask something the document answers: the reply uses it.
-3. Ask something it does not cover, such as a recipe: a well-behaved model says
-   it does not know. Small models often ignore the rule; reinforce it in the
-   system prompt and the template, or use a larger model.
+1. Create an agent in **Manage agents**, drop a few documents and save.
+2. Ask something one document answers: the reply uses it and **Sources** points
+   to that document.
+3. Ask something none of them covers, such as a recipe: the answer is the
+   refusal with the closest match. Lower `Top K` or raise the threshold to see
+   the sources change on the next question.
 4. Keep asking, with shorter and shorter questions, and watch `prompt_tokens`:
    it stays low and roughly constant because only the retrieved chunks are sent,
-   not the whole document. Questions outside the documents are refused.
+   not the whole documents.
 
 ## Tests
 
@@ -392,7 +414,6 @@ Everything is configured through environment variables, read only in
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
-| `MAX_DOCUMENT_CHARS` | Maximum size in characters of an agent's document | `50000` |
 | `MAX_UPLOAD_MB` | Maximum size in megabytes of an uploaded document | `20` |
 | `MAX_CHUNKS_PER_DOCUMENT` | Maximum number of chunks one document may produce | `500` |
 | `HOST` | Interface to listen on | `0.0.0.0` |

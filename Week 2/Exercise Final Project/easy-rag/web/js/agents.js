@@ -3,8 +3,11 @@
  * agents" dialog. It talks to /api/agents and tells app.js when the active
  * agent changes. All agent data is rendered with textContent.
  *
- * It relies on two helpers defined in app.js, `errorMessage` and `formatSize`,
- * which are only called at runtime, after both scripts have loaded.
+ * The settings fields and the documents section live in this form; the drop
+ * area, upload queue and document list are handled by documentsUI.
+ *
+ * It relies on `errorMessage` (app.js), which is only called at runtime, after
+ * all scripts have loaded.
  */
 const agentsUI = (() => {
   const picker = document.getElementById("agent-picker");
@@ -26,20 +29,35 @@ const agentsUI = (() => {
   const nameInput = document.getElementById("agent-name");
   const systemPromptInput = document.getElementById("agent-system-prompt");
   const templateInput = document.getElementById("agent-template");
-  const fileInput = document.getElementById("agent-file");
-  const documentInfo = document.getElementById("agent-document-info");
-  const removeDocumentButton = document.getElementById("agent-document-remove");
+  const topKInput = document.getElementById("agent-top-k");
+  const thresholdInput = document.getElementById("agent-threshold");
+  const strategyInput = document.getElementById("agent-chunk-strategy");
+  const chunkSizeInput = document.getElementById("agent-chunk-size");
+  const chunkOverlapInput = document.getElementById("agent-chunk-overlap");
+  const headingLevelInput = document.getElementById("agent-heading-level");
   const message = document.getElementById("agent-form-message");
   const saveButton = document.getElementById("agent-save");
   const deleteButton = document.getElementById("agent-delete");
 
+  const savedDialog = document.getElementById("saved-dialog");
+  const savedMessage = document.getElementById("saved-message");
+  const savedDetail = document.getElementById("saved-detail");
+  const savedAccept = document.getElementById("saved-accept");
+
   const CONTEXT = "{context}";
   const USER_INPUT = "{user_input}";
-  const TEXT_FILE_NAME = /\.(txt|md|markdown|text)$/i;
+  const DEFAULT_RAG = {
+    chunkStrategy: "chars",
+    chunkSize: 800,
+    chunkOverlap: 100,
+    chunkHeadingLevel: 2,
+    topK: 4,
+    threshold: 0.55,
+  };
 
   let options = {
     getDefaultTemplate: () => "",
-    getMaxDocumentChars: () => 50000,
+    getRagDefaults: () => DEFAULT_RAG,
     hasConversation: () => false,
     onSelect: () => {},
     onRefresh: () => {},
@@ -48,18 +66,25 @@ const agentsUI = (() => {
   let activeId = null;
   let listFailed = false;
   let editingId = null;
-  let editingDocument = null;
   let opener = null;
-  let busy = false;
+  let saving = false;
+  let uploading = false;
 
   function active() {
     return agents.find((agent) => agent.id === activeId) ?? null;
   }
 
+  function documentCount(agent) {
+    const count = Number(agent?.document_count);
+    return Number.isInteger(count) && count > 0 ? count : 0;
+  }
+
   function documentLabel(agent) {
-    return agent.document_name
-      ? `${agent.document_name} (${formatSize(agent.document_chars)})`
-      : null;
+    const count = documentCount(agent);
+    if (count === 0) {
+      return "No documents yet";
+    }
+    return count === 1 ? "1 document" : `${count} documents`;
   }
 
   async function request(path, init = {}) {
@@ -115,7 +140,7 @@ const agentsUI = (() => {
       if (agent.id) {
         const meta = document.createElement("span");
         meta.className = "agent-picker__option-meta";
-        meta.textContent = documentLabel(agent) ?? "No document";
+        meta.textContent = documentLabel(agent);
         option.append(meta);
       }
 
@@ -142,11 +167,11 @@ const agentsUI = (() => {
       return;
     }
 
-    const doc = documentLabel(agent);
-    badge.textContent = doc ? `${agent.name} · ${doc}` : agent.name;
-    hint.textContent = doc
-      ? ""
-      : "This agent has no document yet. Add one in Manage agents.";
+    badge.textContent = `${agent.name} · ${documentLabel(agent)}`;
+    hint.textContent =
+      documentCount(agent) === 0
+        ? "This agent has no documents yet. Add some in Manage agents."
+        : "";
     strip.hidden = false;
   }
 
@@ -167,7 +192,7 @@ const agentsUI = (() => {
 
       const meta = document.createElement("span");
       meta.className = "agent-list__meta";
-      const parts = [documentLabel(agent) ?? "No document"];
+      const parts = [documentLabel(agent)];
       if (agent.id === activeId) {
         parts.push("active");
       }
@@ -193,35 +218,110 @@ const agentsUI = (() => {
     message.setAttribute("role", kind === "ok" ? "status" : "alert");
   }
 
-  function setBusy(value) {
-    busy = value;
-    [saveButton, deleteButton, removeDocumentButton, newButton].forEach(
-      (button) => {
-        button.disabled = value;
-      },
+  function updateControls() {
+    const disabled = saving || uploading;
+    [saveButton, deleteButton, newButton].forEach((button) => {
+      button.disabled = disabled;
+    });
+  }
+
+  function plural(count, one, many) {
+    return `${count} ${count === 1 ? one : many}`;
+  }
+
+  function showSaved(name, uploads = {}, uploadError = null) {
+    savedMessage.textContent = `Agent "${name}" was saved successfully.`;
+
+    const lines = [];
+    if (uploadError) {
+      lines.push(`The uploads did not finish: ${uploadError}`);
+    } else {
+      if (uploads.uploaded > 0) {
+        lines.push(
+          `${plural(uploads.uploaded, "document", "documents")} ingested.`,
+        );
+      }
+      if (uploads.failed > 0) {
+        lines.push(
+          `${plural(uploads.failed, "file", "files")} could not be uploaded.`,
+        );
+        (uploads.errors ?? []).forEach((failure) => {
+          lines.push(`${failure.name}: ${failure.detail}`);
+        });
+      }
+      if (uploads.cancelled > 0) {
+        lines.push(
+          uploads.uploaded > 0
+            ? `Uploads cancelled after ${plural(
+                uploads.uploaded,
+                "document",
+                "documents",
+              )}.`
+            : "Uploads cancelled; no documents were uploaded.",
+        );
+      }
+    }
+
+    const failed = Boolean(uploadError) || (uploads.failed ?? 0) > 0;
+    savedDetail.textContent = lines.join("\n");
+    savedDetail.hidden = lines.length === 0;
+    savedDetail.classList.toggle("saved-dialog__detail--error", failed);
+
+    savedDialog.showModal();
+    savedAccept.focus();
+  }
+
+  function numberValue(input) {
+    return input.value.trim() === "" ? NaN : Number(input.value);
+  }
+
+  function updateStrategyFields() {
+    const sections = strategyInput.value === "sections";
+    headingLevelInput.disabled = !sections;
+    headingLevelInput.title = sections
+      ? "Headings at this level or shallower start a new chunk."
+      : "Only used by the sections strategy.";
+  }
+
+  function fillSettings(agent) {
+    const defaults = { ...DEFAULT_RAG, ...options.getRagDefaults() };
+    const pick = (key, fallback) =>
+      agent && agent[key] !== null && agent[key] !== undefined
+        ? agent[key]
+        : fallback;
+
+    topKInput.value = String(pick("top_k", defaults.topK));
+    thresholdInput.value = String(pick("threshold", defaults.threshold));
+    strategyInput.value = String(
+      pick("chunk_strategy", defaults.chunkStrategy),
     );
+    chunkSizeInput.value = String(pick("chunk_size", defaults.chunkSize));
+    chunkOverlapInput.value = String(
+      pick("chunk_overlap", defaults.chunkOverlap),
+    );
+    headingLevelInput.value = String(
+      pick("chunk_heading_level", defaults.chunkHeadingLevel),
+    );
+    updateStrategyFields();
   }
 
-  function renderDocumentInfo() {
-    const label = editingDocument ? documentLabel(editingDocument) : null;
-    documentInfo.textContent = label
-      ? `Current document: ${label}`
-      : "No document yet.";
-    removeDocumentButton.hidden = !label;
-  }
-
-  function fillForm(agent) {
+  function fillForm(agent, { keepDocuments = false } = {}) {
     editingId = agent ? agent.id : null;
-    editingDocument = agent;
     formTitle.textContent = agent ? "Edit agent" : "New agent";
     nameInput.value = agent ? agent.name : "";
     systemPromptInput.value = agent ? agent.system_prompt : "";
     templateInput.value = agent ? agent.prompt_template : options.getDefaultTemplate();
-    fileInput.value = "";
+    fillSettings(agent);
     deleteButton.hidden = !agent;
     showMessage("", "error");
-    renderDocumentInfo();
     renderList();
+    if (keepDocuments) {
+      // The queue and the document list already reflect the uploads; keep the
+      // per-file statuses visible instead of reloading the agent from scratch.
+      documentsUI.setAgentId(agent ? agent.id : null);
+    } else {
+      documentsUI.setAgent(agent);
+    }
   }
 
   async function refresh() {
@@ -264,59 +364,84 @@ const agentsUI = (() => {
     if (missing.length > 0) {
       return `The prompt template must contain ${missing.join(" and ")}.`;
     }
+    if (!Number.isInteger(values.topK) || values.topK < 1 || values.topK > 20) {
+      return "Top K must be a whole number between 1 and 20.";
+    }
+    if (
+      !Number.isFinite(values.threshold) ||
+      values.threshold < 0 ||
+      values.threshold > 1
+    ) {
+      return "The similarity threshold must be between 0 and 1.";
+    }
+    if (values.strategy !== "chars" && values.strategy !== "sections") {
+      return "Choose a chunking strategy.";
+    }
+    if (
+      !Number.isInteger(values.chunkSize) ||
+      values.chunkSize < 100
+    ) {
+      return "Chunk size must be a whole number of at least 100 characters.";
+    }
+    if (!Number.isInteger(values.chunkOverlap) || values.chunkOverlap < 0) {
+      return "Chunk overlap must be a whole number of 0 or more.";
+    }
+    if (values.chunkOverlap >= values.chunkSize) {
+      return "Chunk overlap must be smaller than the chunk size.";
+    }
+    if (
+      !Number.isInteger(values.headingLevel) ||
+      values.headingLevel < 1 ||
+      values.headingLevel > 6
+    ) {
+      return "Heading level must be a whole number between 1 and 6.";
+    }
     return null;
   }
 
-  async function readDocument(file) {
-    if (!file) {
-      return null;
-    }
-    if (!file.type.startsWith("text/") && !TEXT_FILE_NAME.test(file.name)) {
-      throw new Error("Only plain-text files (.txt, .md) can be used as a document.");
-    }
-    const text = await file.text();
-    const maxChars = options.getMaxDocumentChars();
-    if (!text.trim()) {
-      throw new Error("The selected file is empty.");
-    }
-    if (text.includes("\u0000")) {
-      throw new Error("The selected file is not plain text.");
-    }
-    if (text.length > maxChars) {
-      throw new Error(
-        `The document is too long (${text.length} characters, at most ${maxChars}).`,
-      );
-    }
-    return { name: file.name, text };
+  function readValues() {
+    return {
+      name: nameInput.value.trim(),
+      systemPrompt: systemPromptInput.value.trim(),
+      template: templateInput.value,
+      topK: numberValue(topKInput),
+      threshold: numberValue(thresholdInput),
+      strategy: strategyInput.value,
+      chunkSize: numberValue(chunkSizeInput),
+      chunkOverlap: numberValue(chunkOverlapInput),
+      headingLevel: numberValue(headingLevelInput),
+    };
   }
 
   async function save(event) {
     event.preventDefault();
-    if (busy) {
+    if (saving || uploading) {
       return;
     }
 
-    const values = {
-      name: nameInput.value.trim(),
-      systemPrompt: systemPromptInput.value.trim(),
-      template: templateInput.value,
-    };
+    const values = readValues();
     const problem = validate(values);
     if (problem) {
       showMessage(problem, "error");
       return;
     }
 
-    setBusy(true);
+    saving = true;
+    updateControls();
     showMessage("", "error");
-    let savedId = editingId;
-    try {
-      const documentUpload = await readDocument(fileInput.files[0] ?? null);
+    let savedName = values.name;
 
+    try {
       const body = JSON.stringify({
         name: values.name,
         system_prompt: values.systemPrompt,
         prompt_template: values.template,
+        top_k: values.topK,
+        threshold: values.threshold,
+        chunk_strategy: values.strategy,
+        chunk_size: values.chunkSize,
+        chunk_overlap: values.chunkOverlap,
+        chunk_heading_level: values.headingLevel,
       });
       const saved = editingId
         ? await request(`/api/agents/${encodeURIComponent(editingId)}`, {
@@ -324,62 +449,55 @@ const agentsUI = (() => {
             body,
           })
         : await request("/api/agents", { method: "POST", body });
-      savedId = saved.id;
       editingId = saved.id;
+      savedName = saved.name;
 
-      if (documentUpload) {
-        await request(`/api/agents/${encodeURIComponent(saved.id)}/document`, {
-          method: "PUT",
-          body: JSON.stringify(documentUpload),
-        });
+      // The settings are saved: close the form and show progress on its own.
+      dialog.close();
+
+      let uploads = { uploaded: 0, failed: 0, cancelled: 0, errors: [] };
+      let uploadError = null;
+      try {
+        // Files dropped before the first save wait here until the agent exists.
+        uploads = await documentsUI.uploadPending(saved.id);
+      } catch (error) {
+        uploadError =
+          error instanceof Error ? error.message : "The uploads failed.";
       }
-
+      documentsUI.closeUploads();
       await refresh();
-      fillForm(await request(`/api/agents/${encodeURIComponent(saved.id)}`));
-      showMessage("Saved.", "ok");
-    } catch (error) {
-      if (savedId) {
-        // The agent itself may have been saved even if the document failed.
-        await refresh();
-        editingId = savedId;
-        renderList();
-      }
-      showMessage(error.message, "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeDocument() {
-    if (!editingId || busy || !window.confirm("Remove this agent's document?")) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await request(`/api/agents/${encodeURIComponent(editingId)}/document`, {
-        method: "DELETE",
-      });
-      await refresh();
-      fillForm(await request(`/api/agents/${encodeURIComponent(editingId)}`));
-      showMessage("Document removed.", "ok");
+      showSaved(savedName, uploads, uploadError);
     } catch (error) {
       showMessage(error.message, "error");
     } finally {
-      setBusy(false);
+      saving = false;
+      updateControls();
     }
   }
 
   async function deleteAgent() {
-    if (!editingId || busy) {
+    if (!editingId || saving || uploading) {
       return;
     }
     const agent = agents.find((entry) => entry.id === editingId);
     const name = agent ? agent.name : "this agent";
-    if (!window.confirm(`Delete "${name}"? This cannot be undone.`)) {
+    const count = documentCount(agent);
+    const target =
+      count > 0
+        ? `"${name}" and its ${plural(count, "document", "documents")}`
+        : `"${name}"`;
+    const confirmed = await confirmUI.ask({
+      title: "Delete agent",
+      message: `${target} will be deleted. This cannot be undone.`,
+      acceptLabel: "Delete",
+      danger: true,
+    });
+    if (!confirmed) {
       return;
     }
 
-    setBusy(true);
+    saving = true;
+    updateControls();
     const deletedId = editingId;
     try {
       await request(`/api/agents/${encodeURIComponent(deletedId)}`, {
@@ -395,21 +513,28 @@ const agentsUI = (() => {
     } catch (error) {
       showMessage(error.message, "error");
     } finally {
-      setBusy(false);
+      saving = false;
+      updateControls();
     }
   }
 
-  function choose(id) {
+  async function choose(id) {
     const next = id || null;
     if (next === activeId) {
       return;
     }
-    if (
-      options.hasConversation() &&
-      !window.confirm("Switching agent starts a new chat. Continue?")
-    ) {
-      renderPicker();
-      return;
+    if (options.hasConversation()) {
+      const confirmed = await confirmUI.ask({
+        title: "Start a new chat?",
+        message: "Switching agent starts a new chat. Continue?",
+        acceptLabel: "Continue",
+        danger: false,
+      });
+      if (!confirmed) {
+        renderPicker();
+        pickerButton.focus();
+        return;
+      }
     }
     activeId = next;
     setPickerOpen(false);
@@ -463,12 +588,32 @@ const agentsUI = (() => {
     manageButton.addEventListener("click", openDialog);
     closeButton.addEventListener("click", () => dialog.close());
     newButton.addEventListener("click", () => {
+      if (saving || uploading) {
+        return;
+      }
       fillForm(null);
       nameInput.focus();
     });
     form.addEventListener("submit", save);
-    removeDocumentButton.addEventListener("click", removeDocument);
     deleteButton.addEventListener("click", deleteAgent);
+    strategyInput.addEventListener("change", updateStrategyFields);
+
+    documentsUI.init({
+      onUploaded: () => {
+        void refresh();
+      },
+      onUploadingChange: (value) => {
+        uploading = value;
+        updateControls();
+      },
+      onDeleted: () => {
+        showMessage("Document deleted.", "ok");
+        void refresh();
+      },
+      onDeleteError: (text) => {
+        showMessage(text, "error");
+      },
+    });
 
     dialog.addEventListener("click", (event) => {
       // A click on the backdrop targets the dialog element itself.
@@ -482,6 +627,17 @@ const agentsUI = (() => {
       opener = null;
     });
 
+    savedAccept.addEventListener("click", () => savedDialog.close());
+    savedDialog.addEventListener("click", (event) => {
+      if (event.target === savedDialog) {
+        savedDialog.close();
+      }
+    });
+    savedDialog.addEventListener("close", () => {
+      manageButton.focus();
+    });
+
+    updateControls();
     return refresh();
   }
 

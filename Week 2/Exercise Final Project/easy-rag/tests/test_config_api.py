@@ -22,7 +22,6 @@ def test_public_config_returns_the_limits() -> None:
         "max_message_chars": 123,
         "default_model": None,
         "default_prompt_template": response.json()["default_prompt_template"],
-        "max_document_chars": 50000,
         "max_upload_mb": 20,
         "allowed_extensions": list(SUPPORTED_EXTENSIONS),
         "chunking_defaults": {
@@ -60,7 +59,6 @@ def test_public_config_never_exposes_secrets() -> None:
         "max_message_chars",
         "default_model",
         "default_prompt_template",
-        "max_document_chars",
         "max_upload_mb",
         "allowed_extensions",
         "chunking_defaults",

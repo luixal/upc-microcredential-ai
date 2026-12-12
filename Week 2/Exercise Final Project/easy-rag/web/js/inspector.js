@@ -1,8 +1,8 @@
 /**
  * Prompt inspector: renders the `prompt` SSE event of an agent chat, that is,
- * the messages actually sent to the model, with the document collapsed.
+ * the messages actually sent to the model, with the retrieved context collapsed.
  *
- * Everything is rendered with textContent (the document can contain anything).
+ * Everything is rendered with textContent (the context can contain anything).
  * `copyToClipboard` is defined in app.js and only called at runtime.
  */
 const promptInspector = (() => {
@@ -51,21 +51,30 @@ const promptInspector = (() => {
     return pre;
   }
 
-  function documentBlock(text, entry) {
+  function contextBlock(text, entry) {
     const details = document.createElement("details");
-    details.className = "prompt-document";
-    details.open = Boolean(entry.documentOpen);
+    details.className = "prompt-context";
+    details.open = Boolean(entry.contextOpen);
 
+    const chunks = Array.isArray(entry.sources?.chunks)
+      ? entry.sources.chunks.length
+      : null;
     const summary = document.createElement("summary");
-    summary.className = "prompt-document__summary";
-    summary.textContent = `Document · ${text.length.toLocaleString("en-US")} chars`;
+    summary.className = "prompt-context__summary";
+    if (chunks === null) {
+      summary.textContent = "Retrieved context";
+    } else {
+      summary.textContent = `Retrieved context · ${chunks} ${
+        chunks === 1 ? "chunk" : "chunks"
+      }`;
+    }
     // Remember what the user chose: the log is re-rendered as replies arrive.
     summary.addEventListener("click", () => {
-      entry.documentOpen = !details.open;
+      entry.contextOpen = !details.open;
     });
 
     const pre = document.createElement("pre");
-    pre.className = "prompt-document__text";
+    pre.className = "prompt-context__text";
     pre.textContent = text;
 
     details.append(summary, pre);
@@ -91,7 +100,7 @@ const promptInspector = (() => {
     if (range.start > 0) {
       item.append(textBlock(text.slice(0, range.start)));
     }
-    item.append(documentBlock(text.slice(range.start, range.end), entry));
+    item.append(contextBlock(text.slice(range.start, range.end), entry));
     if (range.end < text.length) {
       item.append(textBlock(text.slice(range.end)));
     }

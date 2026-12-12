@@ -15,7 +15,7 @@ client: the UI keeps the history and sends it with every request, while the
 server stays stateless. Stage 05 adds a model catalogue proxy and a picker in
 the composer, so each request names the selected model. Stage 08 starts the
 agents feature: the server now keeps one piece of state, a SQLite database with
-the agents (name, system prompt, prompt template and one text document).
+the agents (name, system prompt, prompt template and their documents).
 Stage 09 lets a chat name an agent: the server builds the real prompt from the
 agent and the conversation. Conversations are still held by the browser only.
 Stage 12 starts retrieval: the app talks to the course's ``collections-manager``
@@ -56,6 +56,11 @@ web/
   css/style.css    responsive chat layout
   js/conversation.js  in-memory history and context trimming
   js/markdown.js   dependency-free Markdown renderer for assistant replies
+  js/links.js      anchors only for local /static document URLs
+  js/confirm.js    in-app confirmation dialog used instead of window.confirm
+  js/preview.js    Markdown preview modal for documents and retrieved chunks
+  js/documents.js  drop area, upload popup with cancel and document list
+  js/sources.js    Sources (N) block and refusal line
   js/agents.js     agent selector, active-agent strip and "Manage agents" dialog
   js/inspector.js  prompt inspector: "Prompt sent" block, copy and token chip
   js/app.js        streaming renderer, details sidebar, metrics, Stop button
@@ -67,7 +72,7 @@ tests/
   test_stream.py   streaming endpoint, SSE parsing and error events
   test_models.py   GET /api/models proxy and best-effort running flags
   test_agents.py   agents CRUD, validation and persistence on a temporary database
-  test_agent_documents.py  document upload, replace, delete and limits
+  test_ingestion.py  document upload, conversion, limits and deletion
   test_prompting.py  template filling and agent message building
   test_agent_chat.py  chat with an agent: upstream prompt, prompt event, errors
   test_embeddings.py  embeddings client, errors and credential handling
@@ -139,8 +144,8 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
      `ChatStream.aclose()` closes the upstream response and HTTP client, so the
      model server stops generating.
 - `GET /api/config` → the request limits, the default model and prompt template,
-  the upload limits and allowed extensions, and the retrieval defaults. Only
-  public settings are returned; never URLs or credentials.
+  the upload limits and allowed extensions, and the chunking and retrieval
+  defaults. Only public settings are returned; never URLs or credentials.
 - `GET /api/models` proxies `{MODELS_API_URL}/models` and returns
   `{"models": [{"id": ..., "running": bool, "supports_images": bool | null}]}`.
   Running flags are best effort: when the base URL ends in `/v1`, Ollama's
@@ -156,21 +161,21 @@ Variables and defaults are listed in `docs/requirements.md` and `.env.example`.
   on create or update fall back to the global defaults and are stored
   explicitly; `chunk_overlap` must be smaller than `chunk_size` (422).
   `embed_model` is taken from `EMBED_MODEL` on create and never changes.
-  Responses are `AgentSummary` (with `document_name`, `document_chars` and
-  `document_count`) or `AgentDetail` (adds the prompts, the effective settings
-  and `embed_model`); the document text is never part of a response. `PUT`
-  replaces the fields and settings and leaves the documents and the embedding
-  model untouched. `DELETE` also removes the agent's document rows, its vector
-  collection and its uploaded files; failures removing files are logged.
+  Responses are `AgentSummary` (with `document_count`) or `AgentDetail` (adds
+  the prompts, the effective settings and `embed_model`); document contents are
+  never part of a response. `PUT` replaces the fields and settings and leaves
+  the documents and the embedding model untouched. `DELETE` also removes the
+  agent's document rows, its vector collection and its uploaded files; failures
+  removing files are logged.
 - `POST /api/agents/{id}/documents` (multipart, one `file`) ingests a document
   (stage 14) and returns its `DocumentSummary` (201); `GET` lists the agent's
   documents, newest first. Supported extensions, `MAX_UPLOAD_MB` and
   `MAX_CHUNKS_PER_DOCUMENT` bound the upload; errors are 404, 413, 415, 422,
   502/504.
-- `PUT /api/agents/{id}/document` (`{"name", "text"}`) stores the plain-text
-  document, replacing the previous one, and returns the `AgentSummary`;
-  `DELETE` clears it. The text must be non-blank, free of NUL characters and at
-  most `MAX_DOCUMENT_CHARS` (422 otherwise).
+- `DELETE /api/agents/{id}/documents/{document_id}` removes one document row,
+  its stored original and Markdown and its chunks (204; 404 when the agent or
+  the document does not exist). The row is removed first, so a failed chunk
+  deletion leaves only orphans that retrieval already ignores.
 - Chat with an agent (stages 09 and 15): `agent_id` is optional on `/api/chat`
   and `/api/chat/stream`. `prepare_chat`:
   1. loads the agent (404 if unknown) and rejects a last message that is not from
@@ -256,33 +261,60 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
   so events split across chunks still work.
 - While streaming, the send button becomes **Stop**; it aborts the request with
   `AbortController`.
-- The list auto-scrolls while streaming unless the user has scrolled up.
+- The list auto-scrolls while streaming unless the user has scrolled up. On
+  wide layouts the app card is fixed to the viewport and `.messages` is the
+  only scroll area; on the stacked layout the page scrolls and `.messages` is
+  not a scroll container, so there is never a second, dead scrollbar.
 - API errors are shown as a distinct error bubble and the UI stays usable.
 - Textarea and button are disabled while a request is pending.
 - Message text is rendered with `textContent`, never `innerHTML` (XSS).
-- Agents (`web/js/agents.js`, stage 10): a header agent picker (default "No
-  agent") built like the model picker — a pill button and a custom listbox, so
-  the open menu keeps the rounded style and highlights the selected agent, with
-  arrow keys, Escape and click-outside handling — plus a **Manage agents** button
-  that opens a native `<dialog>` (focus trap, Escape to close, focus returns to
-  the opener). The dialog lists agents and has
-  a form for name, system prompt, template and document. The document is read
-  with `file.text()` and uploaded as JSON. The form validates the same rules as
-  the server (placeholders, `max_document_chars`, plain-text files) and shows
-  server errors; FastAPI validation lists are flattened by `errorMessage`.
-  Agent and document names are rendered with `textContent`.
+- Agents (`web/js/agents.js`, stage 10, extended in stage 16): a header agent
+  picker (default "No agent") built like the model picker — a pill button and a
+  custom listbox, so the open menu keeps the rounded style and highlights the
+  selected agent, with arrow keys, Escape and click-outside handling — plus a
+  **Manage agents** button that opens a native `<dialog>` (focus trap, Escape to
+  close, focus returns to the opener). The dialog lists agents and has a form
+  for the name, system prompt and template, the retrieval and chunking settings
+  and the documents. New agents start from the `/api/config` defaults, existing
+  agents show their effective values, the heading level is disabled for the
+  `chars` strategy and validation mirrors the server (placeholders, ranges,
+  overlap smaller than size); FastAPI validation lists are flattened by
+  `errorMessage`.
+- Documents in the dialog (`web/js/documents.js`, stage 16): a dashed drop area
+  that is keyboard accessible (Enter or Space) and opens a multiple file
+  chooser, client-side extension and size checks with a per-file error, then one
+  upload request per file. Progress lives in a modal popup with the status of
+  each file and a **Cancel remaining** action; the file in flight is allowed to
+  finish. Files added to any agent show a note and wait for **Save**, which
+  closes the form and runs the popup. The saved list shows the filename (link to the original), a `Markdown` button
+  that opens `web/js/preview.js` with the file rendered, the chunk count, the
+  strategy, the date and a trash button that deletes that document after an
+  in-app confirmation. Deleting the agent deletes its documents too.
+- Saving an agent closes the dialog, runs any queued uploads in the progress
+  popup and then opens a result modal (`Agent "X" was saved successfully.`) with
+  an OK icon, an **Accept** button and the upload summary or failure details.
+- Answer sources (`web/js/sources.js`, stage 16): the `sources` event is stored
+  in the query log and rendered under the answer as a collapsed **Sources (N)**
+  block. Each row shows the position, the title (link to the original), a
+  `Markdown` button that opens the retrieved chunk rendered in the same preview
+  modal, the chunk number and the similarity. Links are only created for URLs
+  that start with `/static/`. A refused answer gets a muted `.message--refusal`
+  style, the closest match line (`... similarity 0.47 (threshold 0.55)`) and no
+  token counts.
 - Prompt inspector (`web/js/inspector.js`, stage 11): the `prompt` SSE event is
   stored in the query log entry. Agent entries then show a **Prompt sent** block
   (each message with its role) instead of the JSON request; the retrieved
   context is split out with `context.start`/`context.end` into a collapsed
-  panel with a scrollable body, and **Copy prompt** copies the plain text. Entries get a `prompt_tokens: N` chip, and the context summary
-  adds the system prompt and document overhead measured from the last `prompt`
-  event (`... · includes document`). Before the event arrives, or when the
+  panel with a scrollable body, and **Copy prompt** copies the plain text.
+  Entries get a `prompt_tokens: N` chip, and the context summary adds the system
+  prompt and retrieved context overhead measured from the last `prompt` event
+  (`... · includes retrieved context`). The collapsed panel is labelled
+  `Retrieved context · N chunks` when the `sources` event has arrived. Before the event arrives, or when the
   request fails before streaming, the entry shows the plain JSON request. The
   event also feeds the token estimate when the server reports no usage. Open
   states of entries and documents are remembered across re-renders.
 - Choosing an agent starts a new chat (with a confirmation when a conversation
-  is in progress). An agent strip shows `name · document (size)`, or a hint when
+  is in progress). An agent strip shows `name · N documents`, or a hint when
   the agent has no document. Requests carry `agent_id` and the raw history; the
   client never builds the filled prompt. The image button is disabled while an
   agent is active. Deleting the active agent falls back to "No agent". The
@@ -412,17 +444,18 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 
 - `AgentStore` (`app/services/agents.py`) wraps the standard-library `sqlite3`.
   Tables:
-  - `agents(id, name, system_prompt, prompt_template, document_name,
-    document_text, created_at, updated_at, chunk_strategy, chunk_size,
-    chunk_overlap, chunk_heading_level, top_k, threshold, embed_model)`;
+  - `agents(id, name, system_prompt, prompt_template, created_at, updated_at,
+    chunk_strategy, chunk_size, chunk_overlap, chunk_heading_level, top_k,
+    threshold, embed_model)`;
   - `documents(id, agent_id, filename, title, doc_url, md_url, size_bytes,
     markdown_chars, chunk_count, chunking_strategy, chunking_params,
     embed_model, ingested_at)`.
-  Ids are `uuid4().hex` and timestamps ISO 8601 UTC. Listing and reading select
-  only `LENGTH(document_text)`; the legacy text is only read by `get_source`.
-  The schema is migrated additively with `PRAGMA user_version` (version 1 adds
-  the settings columns and the documents table), so a stage 12 database keeps its
-  agents; rows with NULL settings fall back to the global defaults when read.
+  Ids are `uuid4().hex` and timestamps ISO 8601 UTC. The schema is migrated with
+  `PRAGMA user_version`: version 1 adds the settings columns and the documents
+  table, and version 2 drops the stage 09 `document_name` and `document_text`
+  columns. Migrations are additive or destructive only on retired columns, so a
+  stage 12 database keeps its agents; rows with NULL settings fall back to the
+  global defaults when read.
 - Each operation opens a short-lived connection, which makes the store safe to
   use from FastAPI's thread pool; agent handlers are therefore plain `def`
   functions. All SQL lives in this module and is parameterised.
@@ -433,9 +466,9 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 - Docker: the image creates `/app/data` owned by the non-root user and Compose
   mounts the named volume `easy-rag-data` there, with `DATA_DIR=/app/data` fixed
   in the compose file so it always matches the mount.
-- `GET /api/config` returns `max_document_chars` and `default_prompt_template`
-  (defined once in `app/prompts.py`), the template the UI will prefill for new
-  agents.
+- `GET /api/config` returns `default_prompt_template` (defined once in
+  `app/prompts.py`), the global chunking and retrieval defaults, and the upload
+  limits and allowed extensions the UI validates against.
 
 ## Stage 08 decisions
 
@@ -512,7 +545,7 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | Vendor `collections-manager` in `libs/` | The build must not depend on another checkout; the license travels with the copy. |
 | Pass our own embedding function | The library's default reads its own environment variables; ours keeps `app/config.py` as the only env reader. |
 | Chroma isolation in one adapter | The engine can be replaced by rewriting one module. |
-| Collection per agent | Deleting the agent is a folder operation; no delete API is needed. |
+| Collection per agent | Deleting the agent stays a folder operation; one document is removed by its `source` metadata. |
 | Clear Chroma's system cache on destroy | Chroma caches systems by path, so a removed folder could otherwise come back with old chunks. |
 | `/static` served with safe headers | Uploaded documents are user content and must not run in our origin. |
 
@@ -584,8 +617,62 @@ Every event is one JSON object on a `data:` line, followed by a blank line:
 | `sources` first, then `prompt` | The UI can show provenance before the answer starts; pre-stream failures stay JSON. |
 | `/api/chat` also returns `sources` | Scripts get the same provenance as the browser. |
 
+## RAG UI (stage 16)
+
+- The agent dialog has a **Retrieval and chunking** section with `Top K`,
+  `Similarity threshold`, `Chunking strategy`, `Chunk size`, `Chunk overlap` and
+  `Heading level`. The heading level is disabled for `chars`; the note explains
+  that chunking only affects documents uploaded after saving.
+- Documents are handled by `web/js/documents.js`: a keyboard-accessible drop
+  area with a compact hint, a multiple file chooser, client-side extension and
+  size checks, an upload progress popup and a list of ingested documents.
+  Uploads are one request per file and start on **Save**: the form closes, the
+  popup runs and the result modal follows. The popup offers **Cancel
+  remaining**, which stops the queued files and lets the one in flight finish,
+  so the UI never reports a cancellation that the server may not have applied.
+  The saved list shows only documents; its `Markdown` button opens
+  `web/js/preview.js` with the file fetched from `/static` and rendered, and
+  its trash button deletes that document alone (row, files and chunks).
+  Rendering uses `textContent` and `uiLinks` only links `/static/` URLs.
+- Saving closes the agent form, shows the upload popup when files are waiting
+  and then opens a result modal with an OK icon, an **Accept** button and the
+  upload summary (or the per-file failures), so success is not reported only in
+  a form that is about to close.
+- Answers show a collapsed **Sources (N)** block (`web/js/sources.js`) with
+  links to the original, the chunk number, the similarity and a `Markdown`
+  button that opens the retrieved chunk rendered in the same preview modal.
+  Refusals get a muted style with the closest match and no token counts.
+- Destructive actions and the agent switch confirmation use an in-app native
+  `<dialog>` (`web/js/confirm.js`) instead of `window.confirm`: the danger icon
+  and button are red for deletion, the switch uses the accent color, focus starts
+  on **Cancel**, and Escape or a backdrop click cancels.
+- The agent strip, the selector and the empty state report the document count
+  and the "no documents yet" hint; the inspector labels the collapsed prompt
+  block `Retrieved context · N chunks` and the context summary says it includes
+  retrieved context.
+- The legacy single-document UI and API (`PUT`/`DELETE
+  /api/agents/{id}/document`), `MAX_DOCUMENT_CHARS`, `max_document_chars`, the
+  `DocumentInput` schema and the corresponding columns and store methods were
+  removed. Existing databases drop the retired columns on first use.
+
+## Stage 16 decisions
+
+| Decision | Rationale |
+| --- | --- |
+| One upload request per file | The endpoint takes one file, each file gets its own status and one bad file does not cancel the rest. |
+| Files wait for Save | The same flow creates or updates the agent, then opens the progress popup. |
+| Delete one document by `source` | The chunks are filterable by `source`; the document row and files go with it. |
+| Reach for Chroma in the adapter | The vendored library has no delete operation, so `vectors.py` uses the wrapped collection and keeps Chroma knowledge in one module. |
+| Close the form before uploads | The progress and result popups are separate from the form and cannot be buried under the agent dialog. |
+| Client checks with server knowledge | `/api/config` provides the extensions and size limit, so the UI and the server stay aligned. |
+| Links only for `/static/` URLs | Titles and filenames are data; a crafted URL must never become a navigation target. |
+| Sources and refusal rendered from the event | The answer and its provenance stay in sync, even when the model fails later. |
+| Upload progress in a modal | Long queues no longer grow the agent form or add a second scrollbar. |
+| Cancel remaining, not the file in flight | An aborted HTTP request does not reliably stop a sync ingestion handler; only queued files are cancelled and the UI stays truthful. |
+| Markdown previews in a modal | Documents and chunks are read in context without leaving the page or opening a new tab. |
+| One scroll container per surface | The agent dialog, the upload popup, the preview modal and the chat each keep a single scrollbar; the stacked layout lets the page scroll instead. |
+| Drop columns instead of keeping them | Stage 16 retires the single-document feature; leaving dead columns and code would confuse the schema. |
+
 ## Planned changes
 
-
-- Stage 16: multi-file drop area, settings and sources in the UI.
 - Stage 17: calibration, Docker end to end and hardening.

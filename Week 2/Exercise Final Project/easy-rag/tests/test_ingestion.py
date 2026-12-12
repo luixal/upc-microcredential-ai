@@ -230,3 +230,86 @@ def test_embeddings_failure_leaves_nothing_behind(
     assert not agent_folder.exists() or not any(agent_folder.iterdir())
     collection = vectors.open_collection(str(agent["id"]), "nomic-embed-text")
     assert vectors.count(collection) == 0
+
+
+def test_delete_document_removes_its_row_files_and_chunks(
+    tmp_path: Path,
+) -> None:
+    client, vectors, _ = build_client(tmp_path)
+    agent = create_agent(client)
+    agent_id = str(agent["id"])
+    first = upload(
+        client, agent_id, "first.md", b"# First\n\nUnique alpha content."
+    ).json()
+    second = upload(
+        client, agent_id, "second.md", b"# Second\n\nDifferent beta content."
+    ).json()
+    collection = vectors.open_collection(agent_id, "nomic-embed-text")
+    assert vectors.count(collection) == first["chunk_count"] + second["chunk_count"]
+
+    response = client.delete(
+        f"/api/agents/{agent_id}/documents/{first['id']}"
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+    listed = client.get(f"/api/agents/{agent_id}/documents").json()
+    assert [entry["id"] for entry in listed] == [second["id"]]
+    assert client.get(f"/api/agents/{agent_id}").json()["document_count"] == 1
+    folder = tmp_path / "static" / "documents" / agent_id / first["id"]
+    assert not folder.exists()
+    assert client.get(first["doc_url"]).status_code == 404
+    assert client.get(first["md_url"]).status_code == 404
+    assert vectors.count(collection) == second["chunk_count"]
+    hits = vectors.search(collection, "Unique alpha content", top_k=10)
+    assert all(hit.metadata["source"] != first["id"] for hit in hits)
+
+
+def test_delete_document_only_touches_its_own_agent(tmp_path: Path) -> None:
+    client, _, _ = build_client(tmp_path)
+    first_agent = create_agent(client, name="First")
+    second_agent = create_agent(client, name="Second")
+    document = upload(client, str(first_agent["id"]), "notes.md").json()
+
+    response = client.delete(
+        f"/api/agents/{second_agent['id']}/documents/{document['id']}"
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Document not found."}
+    listed = client.get(
+        f"/api/agents/{first_agent['id']}/documents"
+    ).json()
+    assert [entry["id"] for entry in listed] == [document["id"]]
+
+
+def test_delete_document_unknown_ids_return_404(tmp_path: Path) -> None:
+    client, _, _ = build_client(tmp_path)
+    agent = create_agent(client)
+
+    unknown_agent = client.delete("/api/agents/missing/documents/whatever")
+    unknown_document = client.delete(
+        f"/api/agents/{agent['id']}/documents/missing"
+    )
+
+    assert unknown_agent.status_code == 404
+    assert unknown_agent.json() == {"detail": "Agent not found."}
+    assert unknown_document.status_code == 404
+    assert unknown_document.json() == {"detail": "Document not found."}
+
+
+def test_delete_last_document_leaves_an_empty_collection(tmp_path: Path) -> None:
+    client, vectors, _ = build_client(tmp_path)
+    agent = create_agent(client)
+    agent_id = str(agent["id"])
+    document = upload(client, agent_id, "only.md").json()
+    collection = vectors.open_collection(agent_id, "nomic-embed-text")
+
+    assert (
+        client.delete(f"/api/agents/{agent_id}/documents/{document['id']}").status_code
+        == 204
+    )
+
+    assert vectors.count(collection) == 0
+    assert client.get(f"/api/agents/{agent_id}/documents").json() == []
+    assert client.get(f"/api/agents/{agent_id}").json()["document_count"] == 0

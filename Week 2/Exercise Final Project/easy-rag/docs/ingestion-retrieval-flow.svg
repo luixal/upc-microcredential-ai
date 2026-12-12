@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1460" viewBox="0 0 2200 1460">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#eef1ea"/>
+    <stop offset="0.55" stop-color="#e6eadf"/>
+    <stop offset="1" stop-color="#e9e6dd"/>
+  </linearGradient>
+  <radialGradient id="blob1" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#ccdac7" stop-opacity="0.75"/>
+    <stop offset="1" stop-color="#ccdac7" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="blob2" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#ded6c4" stop-opacity="0.7"/>
+    <stop offset="1" stop-color="#ded6c4" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect width="2200" height="1460" fill="url(#bg)"/>
+<circle cx="220" cy="170" r="330" fill="url(#blob1)"/>
+<circle cx="1980" cy="1240" r="360" fill="url(#blob2)"/>
+<text x="60" y="78" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="52" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Easy RAG — ingestion and retrieval flow</text>
+<text x="62" y="116" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="22" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">FastAPI · SQLite · Chroma · OpenAI-compatible models · one collection per agent</text>
+<rect x="60" y="138" width="96" height="5" rx="2.5" fill="#6c5ce7" opacity="1" />
+<rect x="50" y="170" width="2100" height="540" rx="30" fill="#ffffff" opacity="0.74" stroke="#ffffff" stroke-width="1" />
+<text x="90" y="218" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="31" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">1 · Ingestion — files become searchable chunks</text>
+<text x="90" y="247" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">Writes to SQLite, Chroma and /static</text>
+<rect x="94" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="94" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="90" y="275" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="122" cy="308" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="122" y="314" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">1</text>
+<text x="152" y="316" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Browser · upload</text>
+<text x="114" y="357" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Drop or choose several files in</text>
+<text x="114" y="383" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">the agent dialog.</text>
+<text x="114" y="409" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Checks extension and size from</text>
+<text x="114" y="435" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">/api/config.</text>
+<text x="114" y="461" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Files wait in the queue for Save.</text>
+<rect x="114" y="549" width="170.2" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="126" y="569" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">multi-file picker</text>
+<rect x="504" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="504" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="500" y="275" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="532" cy="308" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="532" y="314" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">2</text>
+<text x="562" y="316" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">API · save + upload</text>
+<text x="524" y="357" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Save the agent: POST or PUT</text>
+<text x="524" y="383" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">/api/agents.</text>
+<text x="524" y="409" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Then one request per file:</text>
+<text x="524" y="435" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">POST /api/agents/{id}/documents</text>
+<rect x="524" y="549" width="196.0" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="536" y="569" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">one request per file</text>
+<rect x="914" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="914" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="910" y="275" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="942" cy="308" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="942" y="314" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">3</text>
+<text x="972" y="316" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Convert</text>
+<text x="934" y="357" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Validate extension and</text>
+<text x="934" y="383" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">MAX_UPLOAD_MB.</text>
+<text x="934" y="409" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Store the original under</text>
+<text x="934" y="435" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">DATA_DIR/static/documents/...</text>
+<text x="934" y="461" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">markitdown → Markdown;</text>
+<text x="934" y="487" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">title from the first # heading.</text>
+<rect x="934" y="549" width="110.0" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="946" y="569" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">markitdown</text>
+<rect x="1324" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="1324" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="1320" y="275" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="1352" cy="308" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="1352" y="314" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">4</text>
+<text x="1382" y="316" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Chunk + embed</text>
+<text x="1344" y="357" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">chunk_markdown with the agent's</text>
+<text x="1344" y="383" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">settings: chars (size/overlap) or</text>
+<text x="1344" y="409" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">sections (heading level).</text>
+<text x="1344" y="435" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Batch-embed every chunk via</text>
+<text x="1344" y="461" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">/embeddings (EMBED_MODEL,</text>
+<text x="1344" y="487" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">nomic-embed-text by default).</text>
+<rect x="1344" y="549" width="144.39999999999998" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="1356" y="569" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">agent settings</text>
+<rect x="1734" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="1734" y="282" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="1730" y="275" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="1762" cy="308" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="1762" y="314" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">5</text>
+<text x="1792" y="316" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Store</text>
+<text x="1754" y="357" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Insert chunks into the agent's</text>
+<text x="1754" y="383" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Chroma collection with source,</text>
+<text x="1754" y="409" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">title, doc_url, md_url, chunk_number.</text>
+<text x="1754" y="435" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Write the documents row last;</text>
+<text x="1754" y="461" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">update document_count.</text>
+<rect x="1754" y="549" width="153.0" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="1766" y="569" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">Chroma + SQLite</text>
+<line x1="475" y1="440" x2="495" y2="440" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 486 434 L 495 440 L 486 446 Z" fill="#9d95d9"/>
+<line x1="885" y1="440" x2="905" y2="440" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 896 434 L 905 440 L 896 446 Z" fill="#9d95d9"/>
+<line x1="1295" y1="440" x2="1315" y2="440" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 1306 434 L 1315 440 L 1306 446 Z" fill="#9d95d9"/>
+<line x1="1705" y1="440" x2="1725" y2="440" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 1716 434 L 1725 440 L 1716 446 Z" fill="#9d95d9"/>
+<text x="90" y="651" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#6b5200" text-anchor="start" opacity="1">Any failure (bad type, too large, too many chunks, embeddings down) removes the folder and inserts nothing: no half-ingested documents.</text>
+<rect x="50" y="740" width="2100" height="540" rx="30" fill="#ffffff" opacity="0.74" stroke="#ffffff" stroke-width="1" />
+<text x="90" y="788" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="31" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">2 · Retrieval — question becomes a grounded answer or a refusal</text>
+<text x="90" y="817" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">Reads the same SQLite, Chroma and /static state</text>
+<rect x="94" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="94" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="90" y="840" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="122" cy="873" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="122" y="879" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">1</text>
+<text x="152" y="881" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Browser · ask</text>
+<text x="114" y="922" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Ask a question with an agent</text>
+<text x="114" y="948" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">selected.</text>
+<text x="114" y="974" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">POST /api/chat/stream with</text>
+<text x="114" y="1000" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">agent_id and the chat history.</text>
+<text x="114" y="1026" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">The browser never sends the</text>
+<text x="114" y="1052" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">documents themselves.</text>
+<rect x="114" y="1114" width="58.4" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="126" y="1134" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">chat</text>
+<rect x="504" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="504" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="500" y="840" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="532" cy="873" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="532" y="879" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">2</text>
+<text x="562" y="881" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">API · validate</text>
+<text x="524" y="922" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Last message must be from the</text>
+<text x="524" y="948" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">user; image parts are rejected.</text>
+<text x="524" y="974" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Agent must exist and have</text>
+<text x="524" y="1000" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">documents (409 otherwise).</text>
+<rect x="524" y="1114" width="92.8" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="536" y="1134" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">agent_id</text>
+<rect x="914" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="914" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="910" y="840" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="942" cy="873" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="942" y="879" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">3</text>
+<text x="972" y="881" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Retrieve</text>
+<text x="934" y="922" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Embed the question with the</text>
+<text x="934" y="948" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">agent's embed model.</text>
+<text x="934" y="974" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Query its collection for top_k</text>
+<text x="934" y="1000" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">chunks: the agent's value or</text>
+<text x="934" y="1026" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">RETRIEVAL_TOP_K.</text>
+<rect x="934" y="1114" width="127.19999999999999" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="946" y="1134" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">Chroma top-K</text>
+<rect x="1324" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="1324" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="1320" y="840" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="1352" cy="873" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="1352" y="879" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">4</text>
+<text x="1382" y="881" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Filter</text>
+<text x="1344" y="922" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Drop chunks with no documents</text>
+<text x="1344" y="948" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">row (orphans).</text>
+<text x="1344" y="974" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Keep similarity ≥ threshold:</text>
+<text x="1344" y="1000" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">the agent's value or</text>
+<text x="1344" y="1026" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">RETRIEVAL_THRESHOLD.</text>
+<text x="1344" y="1052" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Remember the closest hit.</text>
+<rect x="1344" y="1114" width="101.39999999999999" height="30" rx="15" fill="#efedff" opacity="1" />
+<text x="1356" y="1134" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.5" font-weight="600" fill="#5646c9" text-anchor="start" opacity="1">threshold</text>
+<line x1="475" y1="1005" x2="495" y2="1005" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 486 999 L 495 1005 L 486 1011 Z" fill="#9d95d9"/>
+<line x1="885" y1="1005" x2="905" y2="1005" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 896 999 L 905 1005 L 896 1011 Z" fill="#9d95d9"/>
+<line x1="1295" y1="1005" x2="1315" y2="1005" stroke="#9d95d9" stroke-width="3" stroke-linecap="round"/>
+<path d="M 1306 999 L 1315 1005 L 1306 1011 Z" fill="#9d95d9"/>
+<rect x="1734" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="1" />
+<rect x="1734" y="847" width="380" height="330" rx="22" fill="#23252b" opacity="0.05" />
+<rect x="1730" y="840" width="380" height="330" rx="22" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="1762" cy="873" r="18" fill="#6c5ce7" opacity="1"/>
+<text x="1762" y="879" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle" opacity="1">5</text>
+<text x="1792" y="881" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Answer or refuse</text>
+<rect x="1746" y="900" width="348" height="126" rx="14" fill="#eaf7f0" opacity="1" stroke="#bfe5d2" stroke-width="1" />
+<text x="1760" y="922" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1f6f4a" text-anchor="start" opacity="1">A chunk passes</text>
+<text x="1760" y="943" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Fill the template with [n] Source:</text>
+<text x="1760" y="963" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">“title” · chunk N · similarity X</text>
+<text x="1760" y="983" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Call /chat/completions with the</text>
+<text x="1760" y="1003" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">system prompt + chat history.</text>
+<text x="1760" y="1023" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">SSE: sources, prompt, deltas, done.</text>
+<rect x="1746" y="1034" width="348" height="112" rx="14" fill="#fdecec" opacity="1" stroke="#f0c4c4" stroke-width="1" />
+<text x="1760" y="1056" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#8a1f1f" text-anchor="start" opacity="1">No chunk passes</text>
+<text x="1760" y="1077" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">Refuse without calling the model.</text>
+<text x="1760" y="1097" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">SSE: sources (refused, closest)</text>
+<text x="1760" y="1117" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">→ refusal text → done.</text>
+<text x="1760" y="1137" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="15.2" font-weight="normal" fill="#4c4f58" text-anchor="start" opacity="1">No token usage.</text>
+<text x="90" y="1217" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="18.5" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">The UI renders Sources (N) with links to the original and Markdown, and the closest match when the answer is refused. /api/chat returns the same sources.</text>
+<text x="60" y="1302" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="25" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Shared state &amp; services</text>
+<rect x="60" y="1315" width="496" height="64" rx="16" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="90" cy="1347" r="18" fill="#6c5ce7" opacity="0.12"/>
+<ellipse cx="90" cy="1341" rx="10" ry="4" fill="none" stroke="#6c5ce7" stroke-width="2"/>
+<path d="M 80 1341 V 1353 C 80 1357, 100 1357, 100 1353 V 1341" fill="none" stroke="#6c5ce7" stroke-width="2"/>
+<path d="M 80 1347 C 80 1351, 100 1351, 100 1347" fill="none" stroke="#6c5ce7" stroke-width="2"/>
+<text x="118" y="1341" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">SQLite</text>
+<text x="118" y="1363" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="14.8" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">agents + documents rows</text>
+<rect x="588" y="1315" width="496" height="64" rx="16" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="618" cy="1347" r="18" fill="#0f766e" opacity="0.12"/>
+<rect x="609" y="1340" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="615" y="1340" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="621" y="1340" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="609" y="1346" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="615" y="1346" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="621" y="1346" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="609" y="1352" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="615" y="1352" width="4" height="4" rx="1" fill="#0f766e"/>
+<rect x="621" y="1352" width="4" height="4" rx="1" fill="#0f766e"/>
+<text x="646" y="1341" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Chroma</text>
+<text x="646" y="1363" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="14.8" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">one collection per agent</text>
+<rect x="1116" y="1315" width="496" height="64" rx="16" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="1146" cy="1347" r="18" fill="#b45309" opacity="0.12"/>
+<path d="M 1135 1340 H 1145 L 1148 1344 H 1157 V 1354 H 1135 Z" fill="none" stroke="#b45309" stroke-width="2" stroke-linejoin="round"/>
+<text x="1174" y="1341" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Files</text>
+<text x="1174" y="1363" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="14.8" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">DATA_DIR/static/documents/...</text>
+<rect x="1644" y="1315" width="496" height="64" rx="16" fill="#ffffff" opacity="1" stroke="#e7e5f2" stroke-width="1.2" />
+<circle cx="1674" cy="1347" r="18" fill="#2563eb" opacity="0.12"/>
+<rect x="1665" y="1340" width="18" height="14" rx="3" fill="none" stroke="#2563eb" stroke-width="2"/>
+<path d="M 1669 1337 V 1340 M 1669 1354 V 1357" stroke="#2563eb" stroke-width="2"/>
+<path d="M 1674 1337 V 1340 M 1674 1354 V 1357" stroke="#2563eb" stroke-width="2"/>
+<path d="M 1679 1337 V 1340 M 1679 1354 V 1357" stroke="#2563eb" stroke-width="2"/>
+<text x="1702" y="1341" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#23252b" text-anchor="start" opacity="1">Models</text>
+<text x="1702" y="1363" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="14.8" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">/embeddings + /chat/completions</text>
+<text x="60" y="1424" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="17.5" font-weight="normal" fill="#80838d" text-anchor="start" opacity="1">Per-agent settings (defaults from CHUNK_* and RETRIEVAL_*): chunk_strategy · chunk_size · chunk_overlap · chunk_heading_level · top_k · threshold</text>
+</svg>

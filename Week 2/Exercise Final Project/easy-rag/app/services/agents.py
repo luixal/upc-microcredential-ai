@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 DATABASE_FILE = "agents.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _AGENTS_TABLE = """
 CREATE TABLE IF NOT EXISTS agents (
@@ -19,8 +19,6 @@ CREATE TABLE IF NOT EXISTS agents (
     name TEXT NOT NULL,
     system_prompt TEXT NOT NULL,
     prompt_template TEXT NOT NULL,
-    document_name TEXT,
-    document_text TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     chunk_strategy TEXT,
@@ -44,6 +42,9 @@ _AGENT_COLUMNS_ADDED = {
     "embed_model": "TEXT",
 }
 
+# The single-document columns of stages 08-15, dropped in stage 16.
+_LEGACY_AGENT_COLUMNS = ("document_name", "document_text")
+
 _DOCUMENTS_TABLE = """
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
@@ -62,12 +63,10 @@ CREATE TABLE IF NOT EXISTS documents (
 )
 """
 
-# The document text is never selected here: only its length is needed. The
-# settings can be NULL for agents created before stage 13; the API falls back to
-# the global defaults when reading them.
+# The settings can be NULL for agents created before stage 13; the API falls
+# back to the global defaults when reading them.
 _SELECT_AGENTS = """
-SELECT id, name, system_prompt, prompt_template, document_name,
-       COALESCE(LENGTH(document_text), 0) AS document_chars,
+SELECT id, name, system_prompt, prompt_template,
        created_at, updated_at,
        chunk_strategy, chunk_size, chunk_overlap, chunk_heading_level,
        top_k, threshold, embed_model,
@@ -79,14 +78,12 @@ FROM agents
 
 @dataclass(frozen=True)
 class AgentRecord:
-    """An agent as stored, without the document text."""
+    """An agent as stored, without its documents."""
 
     id: str
     name: str
     system_prompt: str
     prompt_template: str
-    document_name: str | None
-    document_chars: int
     created_at: str
     updated_at: str
     chunk_strategy: str | None
@@ -158,6 +155,11 @@ class AgentStore:
                     if name not in columns:
                         connection.execute(
                             f"ALTER TABLE agents ADD COLUMN {name} {kind}"
+                        )
+                for name in _LEGACY_AGENT_COLUMNS:
+                    if name in columns:
+                        connection.execute(
+                            f"ALTER TABLE agents DROP COLUMN {name}"
                         )
                 connection.execute(_DOCUMENTS_TABLE)
                 version = connection.execute("PRAGMA user_version").fetchone()[0]
@@ -250,7 +252,7 @@ class AgentStore:
         top_k: int | None = None,
         threshold: float | None = None,
     ) -> AgentRecord | None:
-        """Replace the agent's fields and settings; the document and embed model stay."""
+        """Replace the agent's fields and settings; its documents stay."""
         with closing(self._connect()) as connection, connection:
             cursor = connection.execute(
                 "UPDATE agents SET name = ?, system_prompt = ?, prompt_template = ?,"
@@ -270,29 +272,6 @@ class AgentStore:
                     self._now(),
                     agent_id,
                 ),
-            )
-            if cursor.rowcount == 0:
-                return None
-        return self.get(agent_id)
-
-    def set_document(
-        self, agent_id: str, name: str, text: str
-    ) -> AgentRecord | None:
-        """Store the legacy single document, replacing any previous one."""
-        return self._write_document(agent_id, name, text)
-
-    def clear_document(self, agent_id: str) -> AgentRecord | None:
-        """Remove the legacy single document."""
-        return self._write_document(agent_id, None, None)
-
-    def _write_document(
-        self, agent_id: str, name: str | None, text: str | None
-    ) -> AgentRecord | None:
-        with closing(self._connect()) as connection, connection:
-            cursor = connection.execute(
-                "UPDATE agents SET document_name = ?, document_text = ?,"
-                " updated_at = ? WHERE id = ?",
-                (name, text, self._now(), agent_id),
             )
             if cursor.rowcount == 0:
                 return None
@@ -363,6 +342,26 @@ class AgentStore:
                 (agent_id,),
             ).fetchall()
         return [self._document(row) for row in rows]
+
+    def get_document(
+        self, agent_id: str, document_id: str
+    ) -> DocumentRecord | None:
+        """Return one of the agent's documents, or None."""
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM documents WHERE agent_id = ? AND id = ?",
+                (agent_id, document_id),
+            ).fetchone()
+        return self._document(row) if row else None
+
+    def delete_document(self, agent_id: str, document_id: str) -> bool:
+        """Delete one document row. Returns False when it does not exist."""
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                "DELETE FROM documents WHERE agent_id = ? AND id = ?",
+                (agent_id, document_id),
+            )
+            return cursor.rowcount > 0
 
     def count_documents(self, agent_id: str) -> int:
         """Number of documents ingested for an agent."""

@@ -49,7 +49,8 @@ Baseline (stage details live in `docs/stages/`):
   collection of documents (FR-10) and is stored persistently on the server.
 - **FR-9** The user can attach images to a message when the selected model supports them.
 - **FR-10** The user can upload several documents to an agent; they are converted to
-  Markdown, chunked and stored as embeddings in the agent's collection.
+  Markdown, chunked and stored as embeddings in the agent's collection. Individual
+  documents can be deleted, and deleting the agent deletes all of them.
 - **FR-11** An agent's answers are grounded on the chunks retrieved for the question,
   and the reply shows the sources with a link to the original documents.
 - **FR-12** When no retrieved chunk is relevant enough, the assistant says it does not
@@ -92,7 +93,6 @@ history, multiple conversations, user authentication.
 | `MAX_MESSAGES` | Maximum number of messages per request | `50` |
 | `MAX_MESSAGE_CHARS` | Maximum length of a single message in characters | `8000` |
 | `DATA_DIR` | Folder for persistent data (SQLite database with the agents) | `./data` |
-| `MAX_DOCUMENT_CHARS` | Maximum size in characters of an agent's document | `50000` |
 | `MAX_UPLOAD_MB` | Maximum size in megabytes of an uploaded document | `20` |
 | `MAX_CHUNKS_PER_DOCUMENT` | Maximum number of chunks one document may produce | `500` |
 | `HOST` | Interface to listen on | `0.0.0.0` |

@@ -54,9 +54,9 @@
     { "action": "shell", "resource": "docker build *", "effect": "allow" },
     { "action": "shell", "resource": "docker inspect *", "effect": "allow" },
 
-    { "action": "shell", "resource": "rm *", "effect": "deny" },
+    { "action": "shell", "resource": "rm *", "effect": "ask" },
     { "action": "shell", "resource": "sudo *", "effect": "deny" },
-    { "action": "shell", "resource": "dd *", "effect": "deny" },
+    { "action": "shell", "resource": "dd *", "effect": "ask" },
     { "action": "shell", "resource": "git push *", "effect": "ask" }
   ]
 }

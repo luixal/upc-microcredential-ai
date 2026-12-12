@@ -122,6 +122,23 @@ class VectorStore:
             )
         return str(result["id"])
 
+    def delete_source(
+        self, agent_id: str, embed_model: str, source: str
+    ) -> None:
+        """Delete every chunk whose ``source`` is ``source``.
+
+        The vendored collections-manager has no delete operation, so this
+        adapter reaches for the Chroma collection it wraps. Access is contained
+        here, the only module allowed to know about Chroma.
+        """
+        collection = self.open_collection(agent_id, embed_model)
+        try:
+            collection._chroma.delete(where={"source": source})
+        except Exception as exc:
+            raise VectorStoreError(
+                "Could not delete the document chunks."
+            ) from exc
+
     def search(
         self,
         collection: collections_manager.Collection,

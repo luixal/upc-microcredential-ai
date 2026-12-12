@@ -35,23 +35,13 @@ def create_agent(client: TestClient, **overrides: object) -> dict[str, object]:
     return response.json()
 
 
-def set_document(data_dir: Path, agent_id: str, name: str, text: str) -> None:
-    """Simulate a document upload (the endpoint arrives in stage 09)."""
-    with sqlite3.connect(data_dir / DATABASE_FILE) as connection:
-        connection.execute(
-            "UPDATE agents SET document_name = ?, document_text = ? WHERE id = ?",
-            (name, text, agent_id),
-        )
-
-
-def test_create_returns_the_agent_without_document(client: TestClient) -> None:
+def test_create_returns_the_agent_without_documents(client: TestClient) -> None:
     agent = create_agent(client)
 
     assert agent["name"] == "Robot expert"
     assert agent["system_prompt"] == VALID_AGENT["system_prompt"]
     assert agent["prompt_template"] == DEFAULT_PROMPT_TEMPLATE
-    assert agent["document_name"] is None
-    assert agent["document_chars"] == 0
+    assert agent["document_count"] == 0
     assert len(str(agent["id"])) == 32
     assert agent["created_at"] == agent["updated_at"]
 
@@ -77,8 +67,6 @@ def test_list_is_newest_first_and_has_no_prompts(client: TestClient) -> None:
     assert set(agents[0]) == {
         "id",
         "name",
-        "document_name",
-        "document_chars",
         "document_count",
         "created_at",
         "updated_at",
@@ -106,23 +94,6 @@ def test_update_replaces_the_fields(client: TestClient) -> None:
     assert updated["created_at"] == created["created_at"]
     assert updated["updated_at"] >= created["updated_at"]
     assert client.get(f"/api/agents/{created['id']}").json() == updated
-
-
-def test_update_keeps_the_document(tmp_path: Path) -> None:
-    client = build_client(tmp_path)
-    created = create_agent(client)
-    set_document(tmp_path, str(created["id"]), "notes.txt", "Robots are great.")
-
-    response = client.put(
-        f"/api/agents/{created['id']}", json={**VALID_AGENT, "name": "Renamed"}
-    )
-
-    assert response.status_code == 200
-    assert response.json()["document_name"] == "notes.txt"
-    assert response.json()["document_chars"] == len("Robots are great.")
-    with sqlite3.connect(tmp_path / DATABASE_FILE) as connection:
-        row = connection.execute("SELECT document_text FROM agents").fetchone()
-    assert row == ("Robots are great.",)
 
 
 def test_delete_removes_the_agent(client: TestClient) -> None:
@@ -210,27 +181,6 @@ def test_missing_fields_return_422(client: TestClient) -> None:
     response = client.post("/api/agents", json={"name": "Incomplete"})
 
     assert response.status_code == 422
-
-
-def test_document_text_is_never_returned(tmp_path: Path) -> None:
-    client = build_client(tmp_path)
-    created = create_agent(client)
-    secret_text = "The president of Robotland is Ada."
-    set_document(tmp_path, str(created["id"]), "notes.txt", secret_text)
-
-    responses = [
-        client.get("/api/agents"),
-        client.get(f"/api/agents/{created['id']}"),
-        client.put(f"/api/agents/{created['id']}", json=VALID_AGENT),
-    ]
-
-    for response in responses:
-        assert response.status_code == 200
-        assert secret_text not in response.text
-        assert "document_text" not in response.text
-    summary = client.get("/api/agents").json()[0]
-    assert summary["document_name"] == "notes.txt"
-    assert summary["document_chars"] == len(secret_text)
 
 
 def test_agents_persist_across_store_instances(tmp_path: Path) -> None:
@@ -437,6 +387,29 @@ def test_delete_without_collection_or_files_is_fine(client: TestClient) -> None:
     assert client.get("/api/agents").json() == []
 
 
+def test_single_document_endpoints_are_gone(client: TestClient) -> None:
+    created = create_agent(client)
+    path = f"/api/agents/{created['id']}/document"
+
+    put = client.put(path, json={"name": "notes.txt", "text": "Robots."})
+    delete = client.delete(path)
+
+    # The static mount answers non-GET requests with 405 instead of 404.
+    assert put.status_code in {404, 405}
+    assert delete.status_code in {404, 405}
+
+
+def test_new_databases_have_no_legacy_columns(tmp_path: Path) -> None:
+    AgentStore(tmp_path).list()
+
+    with sqlite3.connect(tmp_path / DATABASE_FILE) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(agents)")}
+
+    assert "document_name" not in columns
+    assert "document_text" not in columns
+    assert set(DEFAULT_RAG) - {"embed_model"} <= columns
+
+
 def make_stage_12_database(path: Path) -> None:
     with sqlite3.connect(path) as connection:
         connection.execute(
@@ -466,9 +439,11 @@ def test_migration_upgrades_a_stage_12_database(tmp_path: Path) -> None:
     with sqlite3.connect(tmp_path / DATABASE_FILE) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         columns = {row[1] for row in connection.execute("PRAGMA table_info(agents)")}
-    assert version == 1
+    assert version == 2
     assert set(DEFAULT_RAG) - {"embed_model"} <= columns
     assert "embed_model" in columns
+    assert "document_name" not in columns
+    assert "document_text" not in columns
 
     AgentStore(tmp_path).list()
 

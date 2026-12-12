@@ -41,7 +41,6 @@ const EVENT_SEPARATOR = /\r?\n\r?\n/;
 const AUTO_SCROLL_THRESHOLD = 48;
 const DEFAULT_MAX_MESSAGES = 50;
 const DEFAULT_MAX_MESSAGE_CHARS = 8000;
-const DEFAULT_MAX_DOCUMENT_CHARS = 50000;
 const EMPTY_STATE_TEXT = "No messages yet. Type something to start.";
 const LAST_MODEL_KEY = "easy-rag.lastModel";
 const MIN_SIDEBAR_WIDTH = 240;
@@ -58,8 +57,15 @@ let controller = null;
 let autoScroll = true;
 let maxMessages = DEFAULT_MAX_MESSAGES;
 let maxMessageChars = DEFAULT_MAX_MESSAGE_CHARS;
-let maxDocumentChars = DEFAULT_MAX_DOCUMENT_CHARS;
 let defaultPromptTemplate = "";
+let ragDefaults = {
+  chunkStrategy: "chars",
+  chunkSize: 800,
+  chunkOverlap: 100,
+  chunkHeadingLevel: 2,
+  topK: 4,
+  threshold: 0.55,
+};
 let availableModels = [];
 let defaultModel = null;
 let selectedModel = null;
@@ -77,7 +83,7 @@ let historyIndex = null;
 let promptDraft = "";
 let settingHistoryText = false;
 // Characters the active agent adds to the conversation (system prompt, template
-// and document), learned from the last `prompt` event.
+// and retrieved context), learned from the last `prompt` event.
 let agentOverheadChars = null;
 
 function isNearBottom() {
@@ -96,12 +102,16 @@ function updateEmptyState() {
   const agent = agentsUI.active();
   if (!agent) {
     emptyStateText.textContent = EMPTY_STATE_TEXT;
-  } else if (agent.document_name) {
-    emptyStateText.textContent =
-      `Chatting with ${agent.name}. Ask a question about ${agent.document_name}.`;
   } else {
-    emptyStateText.textContent =
-      `Chatting with ${agent.name}. It has no document yet: add one in Manage agents.`;
+    const count = Number(agent.document_count);
+    if (Number.isInteger(count) && count > 0) {
+      emptyStateText.textContent =
+        `Chatting with ${agent.name}. Ask a question about its ` +
+        `${count === 1 ? "document" : `${count} documents`}.`;
+    } else {
+      emptyStateText.textContent =
+        `Chatting with ${agent.name}. It has no documents yet: add some in Manage agents.`;
+    }
   }
 }
 
@@ -238,11 +248,11 @@ function renderContext() {
   const size = JSON.stringify(messages).length;
 
   if (agentsUI.active() && agentOverheadChars !== null) {
-    // The real prompt also carries the system prompt and the document.
+    // The real prompt also carries the system prompt and the retrieved context.
     const count = messages.length + 1;
     contextSummary.textContent =
       `Sending ${count} messages · ${formatSize(size + agentOverheadChars)}` +
-      " · includes document";
+      " · includes retrieved context";
     return;
   }
 
@@ -764,9 +774,34 @@ async function loadConfig() {
     ) {
       maxMessageChars = config.max_message_chars;
     }
-    if (Number.isInteger(config.max_document_chars) && config.max_document_chars > 0) {
-      maxDocumentChars = config.max_document_chars;
+    const chunking = config.chunking_defaults;
+    if (chunking) {
+      if (chunking.strategy === "chars" || chunking.strategy === "sections") {
+        ragDefaults.chunkStrategy = chunking.strategy;
+      }
+      if (Number.isInteger(chunking.size)) {
+        ragDefaults.chunkSize = chunking.size;
+      }
+      if (Number.isInteger(chunking.overlap)) {
+        ragDefaults.chunkOverlap = chunking.overlap;
+      }
+      if (Number.isInteger(chunking.heading_level)) {
+        ragDefaults.chunkHeadingLevel = chunking.heading_level;
+      }
     }
+    const retrieval = config.retrieval_defaults;
+    if (retrieval) {
+      if (Number.isInteger(retrieval.top_k)) {
+        ragDefaults.topK = retrieval.top_k;
+      }
+      if (Number.isFinite(retrieval.threshold)) {
+        ragDefaults.threshold = retrieval.threshold;
+      }
+    }
+    documentsUI.configure({
+      allowedExtensions: config.allowed_extensions,
+      maxUploadMb: config.max_upload_mb,
+    });
     if (typeof config.default_prompt_template === "string") {
       defaultPromptTemplate = config.default_prompt_template;
     }
@@ -894,6 +929,7 @@ async function sendMessage() {
   const textNode = bubble.querySelector(".message__text");
 
   let started = false;
+  let refused = false;
   let partial = "";
   let outcome = "error";
   let usage = null;
@@ -946,7 +982,7 @@ async function sendMessage() {
           ) {
             if (!started) {
               started = true;
-              if (requestModel) {
+              if (requestModel && !refused) {
                 // The model really answered: remember it for the next visit.
                 saveLastModel(requestModel);
               }
@@ -956,6 +992,12 @@ async function sendMessage() {
             }
             partial += payload.content;
             scheduleMarkdownRender(textNode, partial);
+          } else if (payload && payload.type === "sources") {
+            // Agent chat: provenance of the chunks used to build the prompt.
+            queryEntry.sources = payload;
+            refused = payload.refused === true;
+            sourcesUI.render(bubble, payload);
+            renderQueries();
           } else if (
             payload &&
             payload.type === "prompt" &&
@@ -1029,7 +1071,7 @@ async function sendMessage() {
         conversation.remove(userEntry);
       }
 
-      if (started || usage) {
+      if (!refused && (started || usage)) {
         const inputTokens = usage ? usage.inputTokens : estimatedInputTokens;
         const outputTokens = usage
           ? usage.outputTokens
@@ -1057,6 +1099,10 @@ async function sendMessage() {
         elapsedMs,
         errorDetail,
       );
+      if (refused) {
+        // A refusal is not an answer: no token counts in the log either.
+        delete queryEntry.response.usage;
+      }
       renderQueries();
     }
 
@@ -1365,7 +1411,7 @@ renderModelPicker();
 renderAttachments();
 agentsUI.init({
   getDefaultTemplate: () => defaultPromptTemplate,
-  getMaxDocumentChars: () => maxDocumentChars,
+  getRagDefaults: () => ragDefaults,
   hasConversation: () => conversation.length > 0 || controller !== null,
   onSelect: handleAgentSelected,
   onRefresh: () => {

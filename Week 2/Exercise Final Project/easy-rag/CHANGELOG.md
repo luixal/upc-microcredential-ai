@@ -38,6 +38,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Below the threshold the assistant refuses without calling the model. Orphan
   chunks are ignored and the whole-document prompt is gone from the chat path.
 
+- Stage 16, RAG UI: the agent dialog edits the retrieval and chunking settings
+  with the global defaults, a keyboard-accessible drop area accepts several
+  files with per-file validation, and upload progress lives in a popup with a
+  Cancel remaining action. Saving closes the form, runs the uploads and then
+  shows a result modal with an OK icon and an Accept button. Saved documents
+  are listed with links, chunk counts and strategy; their Markdown opens
+  rendered in a modal, as does the retrieved chunk behind each source, and a
+  trash button deletes one document (row, files and chunks) with the red delete
+  styling, and all destructive confirmations use an in-app red dialog instead of
+  the browser's native confirm. Agent answers show a collapsible `Sources (N)` panel and refusals
+  show the closest match with a muted style. The agent dialog, upload popup,
+  preview modal and chat use a single scroll context each. The single-document
+  endpoints, `MAX_DOCUMENT_CHARS`, the `DocumentInput` schema and the retired
+  database columns are gone.
+
 ## [0.1.0] - 2026-12-07
 
 First version of Easy RAG, started as a copy of the YACGPT project (version

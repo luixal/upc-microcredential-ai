@@ -12,11 +12,10 @@ from app.schemas import (
     AgentDetail,
     AgentInput,
     AgentSummary,
-    DocumentInput,
     DocumentSummary,
 )
 from app.services.agents import AgentRecord, AgentStore, DocumentRecord
-from app.services.ingestion import ingest_document
+from app.services.ingestion import ingest_document, remove_document
 from app.services.vectors import VectorStore
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
@@ -36,8 +35,6 @@ def _summary(record: AgentRecord) -> AgentSummary:
     return AgentSummary(
         id=record.id,
         name=record.name,
-        document_name=record.document_name,
-        document_chars=record.document_chars,
         document_count=record.document_count,
         created_at=record.created_at,
         updated_at=record.updated_at,
@@ -223,33 +220,18 @@ def list_documents(
     return [_document_summary(record) for record in store.list_documents(agent_id)]
 
 
-@router.put("/{agent_id}/document", response_model=AgentSummary)
-def set_document(
-    agent_id: str,
-    body: DocumentInput,
-    store: AgentStore = Depends(get_agent_store),
-    settings: Settings = Depends(get_settings),
-) -> AgentSummary:
-    """Store the agent's plain-text document, replacing any previous one."""
-    if len(body.text) > settings.max_document_chars:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "Document too long: at most "
-                f"{settings.max_document_chars} characters are allowed."
-            ),
-        )
-    record = store.set_document(agent_id, body.name, body.text)
-    if record is None:
-        raise _not_found()
-    return _summary(record)
-
-
-@router.delete("/{agent_id}/document", status_code=204)
+@router.delete("/{agent_id}/documents/{document_id}", status_code=204)
 def delete_document(
-    agent_id: str, store: AgentStore = Depends(get_agent_store)
+    agent_id: str,
+    document_id: str,
+    store: AgentStore = Depends(get_agent_store),
+    vectors: VectorStore = Depends(get_vector_store),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
-    """Remove the agent's legacy document."""
-    if store.clear_document(agent_id) is None:
+    """Delete one document, its files and its chunks."""
+    agent = store.get(agent_id)
+    if agent is None:
         raise _not_found()
+    if remove_document(settings, store, vectors, agent, document_id) is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
     return Response(status_code=204)

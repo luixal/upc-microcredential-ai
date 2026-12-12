@@ -33,7 +33,6 @@ class PublicConfig(BaseModel):
     max_message_chars: int
     default_model: str | None
     default_prompt_template: str
-    max_document_chars: int
     max_upload_mb: int
     allowed_extensions: list[str]
     chunking_defaults: ChunkingDefaults
@@ -48,7 +47,6 @@ async def config(settings: Settings = Depends(get_settings)) -> PublicConfig:
         max_message_chars=settings.max_message_chars,
         default_model=settings.default_model,
         default_prompt_template=DEFAULT_PROMPT_TEMPLATE,
-        max_document_chars=settings.max_document_chars,
         max_upload_mb=settings.max_upload_mb,
         allowed_extensions=list(SUPPORTED_EXTENSIONS),
         chunking_defaults=ChunkingDefaults(

@@ -284,26 +284,124 @@
               <textarea id="agent-template" rows="8" maxlength="8000"></textarea>
             </label>
 
-            <div class="agent-form__field">
-              <span id="agent-document-label">Document</span>
-              <p class="agent-form__document" id="agent-document-info">No document yet.</p>
-              <div class="agent-form__document-actions">
-                <input
-                  id="agent-file"
-                  type="file"
-                  accept=".txt,.md,.markdown,text/plain,text/markdown"
-                  aria-labelledby="agent-document-label"
-                />
-                <button type="button" id="agent-document-remove" class="app__button" hidden>
-                  Remove document
-                </button>
+            <section class="agent-form__section" aria-labelledby="agent-settings-title">
+              <h4 id="agent-settings-title">Retrieval and chunking</h4>
+              <div class="agent-form__grid">
+                <label class="agent-form__field" for="agent-top-k">
+                  <span>Top K</span>
+                  <input
+                    id="agent-top-k"
+                    type="number"
+                    min="1"
+                    max="20"
+                    step="1"
+                    inputmode="numeric"
+                  />
+                </label>
+
+                <label class="agent-form__field" for="agent-threshold">
+                  <span>Similarity threshold</span>
+                  <input
+                    id="agent-threshold"
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    inputmode="decimal"
+                  />
+                </label>
+
+                <label class="agent-form__field" for="agent-chunk-strategy">
+                  <span>Chunking strategy</span>
+                  <select id="agent-chunk-strategy">
+                    <option value="chars">Characters</option>
+                    <option value="sections">Sections (headings)</option>
+                  </select>
+                </label>
+
+                <label class="agent-form__field" for="agent-chunk-size">
+                  <span>Chunk size</span>
+                  <input
+                    id="agent-chunk-size"
+                    type="number"
+                    min="100"
+                    step="1"
+                    inputmode="numeric"
+                  />
+                </label>
+
+                <label class="agent-form__field" for="agent-chunk-overlap">
+                  <span>Chunk overlap</span>
+                  <input
+                    id="agent-chunk-overlap"
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputmode="numeric"
+                  />
+                </label>
+
+                <label class="agent-form__field" for="agent-heading-level">
+                  <span>Heading level</span>
+                  <input
+                    id="agent-heading-level"
+                    type="number"
+                    min="1"
+                    max="6"
+                    step="1"
+                    inputmode="numeric"
+                  />
+                </label>
               </div>
-            </div>
+              <p class="agent-form__note">
+                Characters splits by size with overlap; sections cuts at Markdown
+                headings, where heading level applies. Chunking applies to
+                documents uploaded after saving; existing documents keep the
+                settings they were ingested with.
+              </p>
+            </section>
+
+            <section class="agent-form__section" aria-labelledby="agent-documents-title">
+              <h4 id="agent-documents-title">Documents</h4>
+              <div
+                class="agent-drop"
+                id="agent-drop"
+                role="button"
+                tabindex="0"
+                aria-describedby="agent-drop-hint"
+              >
+                <span class="agent-drop__title">Drag files here or click to select</span>
+                <span class="agent-drop__hint" id="agent-drop-hint"></span>
+              </div>
+              <input id="agent-files" type="file" multiple hidden />
+              <p class="agent-form__note agent-upload-note" id="agent-upload-note" role="status" hidden></p>
+              <p class="agent-form__note">
+                Use the trash button to delete one document; deleting the agent
+                removes all of them.
+              </p>
+              <p class="agent-form__empty" id="agent-documents-empty">No documents yet.</p>
+              <ul class="agent-documents" id="agent-documents"></ul>
+            </section>
 
             <p class="agent-form__message" id="agent-form-message" role="alert" hidden></p>
 
             <div class="agent-form__actions">
               <button type="button" id="agent-delete" class="app__button agent-form__delete" hidden>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4h8v2" />
+                  <path d="m19 6-1 14H6L5 6" />
+                  <path d="M10 11v5M14 11v5" />
+                </svg>
                 Delete
               </button>
               <button type="submit" id="agent-save" class="agent-form__save">Save</button>
@@ -312,8 +410,136 @@
         </div>
       </div>
     </dialog>
+
+    <dialog class="upload-dialog" id="upload-dialog" aria-labelledby="upload-dialog-title">
+      <section class="upload-dialog__panel">
+        <header class="upload-dialog__header">
+          <h2 id="upload-dialog-title">Document uploads</h2>
+        </header>
+        <p class="upload-dialog__summary" id="upload-dialog-summary" role="status"></p>
+        <ul
+          class="agent-queue upload-dialog__list"
+          id="upload-dialog-list"
+          aria-live="polite"
+        ></ul>
+        <div class="upload-dialog__actions">
+          <button type="button" id="upload-cancel" class="app__button">
+            Cancel remaining
+          </button>
+          <button type="button" id="upload-close" class="agent-form__save" hidden>
+            Close
+          </button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog class="preview-dialog" id="preview-dialog" aria-labelledby="preview-title">
+      <div class="preview-dialog__panel">
+        <header class="preview-dialog__header">
+          <h2 id="preview-title">Markdown</h2>
+          <button
+            type="button"
+            id="preview-close"
+            class="agent-dialog__close"
+            aria-label="Close preview"
+          >
+            ×
+          </button>
+        </header>
+        <div class="preview-dialog__body">
+          <p class="preview-dialog__status" id="preview-status" role="status"></p>
+          <div
+            class="markdown-preview message__text message__text--markdown"
+            id="preview-content"
+            hidden
+          ></div>
+        </div>
+      </div>
+    </dialog>
+    <dialog
+      class="confirm-dialog"
+      id="confirm-dialog"
+      aria-labelledby="confirm-title"
+      aria-describedby="confirm-message"
+    >
+      <div class="confirm-dialog__panel">
+        <span
+          class="confirm-dialog__icon confirm-dialog__icon--danger"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            focusable="false"
+          >
+            <path d="M3 6h18" />
+            <path d="M8 6V4h8v2" />
+            <path d="m19 6-1 14H6L5 6" />
+            <path d="M10 11v5M14 11v5" />
+          </svg>
+        </span>
+        <span
+          class="confirm-dialog__icon confirm-dialog__icon--info"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            focusable="false"
+          >
+            <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" />
+            <path d="M8 9h8M8 13h5" />
+          </svg>
+        </span>
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p class="confirm-dialog__message" id="confirm-message"></p>
+        <div class="confirm-dialog__actions">
+          <button type="button" id="confirm-cancel" class="app__button">
+            Cancel
+          </button>
+          <button type="button" id="confirm-accept" class="confirm-dialog__accept">
+            Continue
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <dialog class="saved-dialog" id="saved-dialog" aria-labelledby="saved-title">
+      <div class="saved-dialog__panel">
+        <span class="saved-dialog__icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            focusable="false"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8 12 3 3 5-6" />
+          </svg>
+        </span>
+        <h2 id="saved-title">Agent saved</h2>
+        <p class="saved-dialog__message" id="saved-message"></p>
+        <p class="saved-dialog__detail" id="saved-detail" hidden></p>
+        <button type="button" id="saved-accept" class="agent-form__save">Accept</button>
+      </div>
+    </dialog>
     <script src="/js/conversation.js"></script>
     <script src="/js/markdown.js"></script>
+    <script src="/js/links.js"></script>
+    <script src="/js/confirm.js"></script>
+    <script src="/js/preview.js"></script>
+    <script src="/js/documents.js"></script>
+    <script src="/js/sources.js"></script>
     <script src="/js/agents.js"></script>
     <script src="/js/inspector.js"></script>
     <script src="/js/app.js"></script>

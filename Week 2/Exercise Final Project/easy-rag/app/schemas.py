@@ -114,36 +114,11 @@ class AgentInput(BaseModel):
         return value
 
 
-class DocumentInput(BaseModel):
-    """Body of ``PUT /api/agents/{id}/document``. Only plain text is accepted."""
-
-    name: str = Field(min_length=1, max_length=255)
-    text: str = Field(min_length=1)
-
-    @field_validator("name")
-    @classmethod
-    def _name_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip()
-
-    @field_validator("text")
-    @classmethod
-    def _text_is_plain(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("the document must not be empty")
-        if "\x00" in value:
-            raise ValueError("the document must be plain text")
-        return value
-
-
 class AgentSummary(BaseModel):
-    """An agent without its prompts. The document text is never exposed."""
+    """An agent without its prompts or documents."""
 
     id: str
     name: str
-    document_name: str | None
-    document_chars: int
     document_count: int
     created_at: str
     updated_at: str
