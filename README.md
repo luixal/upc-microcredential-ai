@@ -18,3 +18,30 @@ This repo contains materials and exercises from a microcredential coursed in the
 - [Exercise 4](./Week%201/Exercises%201-4/Exercise%204/)
 - [Exercise 5](./Week%201/Exercise%205/Exercise%205/) - YACGPT
 
+## Week 2
+
+### Contents from lectures
+
+- [Lecture 1 Notes](./Week%202/Lectures/Lecture%201%20-%20Notes.pdf)
+- [Lecture 2 Notes](./Week%202/Lectures/Lecture%202%20-%20Notes.pdf)
+- [Lecture 3 Notes](./Week%202/Lectures/Lecture%203%20-%20Notes.pdf)
+- [Lecture 4 Notes](./Week%202/Lectures/Lecture%204%20-%20Notes.pdf)
+- [MarkItDown](./Week%202/Lectures/MarkItDown.pdf)
+
+### Exercises
+
+- [Exercise 2-1](./Week%202/Exercise%202-1/)
+- [Exercises 2-2 and 2-3](./Week%202/Exercise%202-2%20and%202-3/)
+- [Final Project](./Week%202/Exercise%20Final%20Project/) - Easy RAG
+
+## Week 3
+
+### Contents from lectures
+
+- [Lecture 1 Notes](./Week%203/Lectures/Lecture%201%20-%20Notes.pdf)
+- [Lecture 2 Notes](./Week%203/Lectures/Lecture%202%20-%20Notes.pdf)
+
+### Exercises
+
+- [Exercise 1](./Week%203/Exercises/Exercise%201/)
+
