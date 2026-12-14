@@ -43,5 +43,8 @@ This repo contains materials and exercises from a microcredential coursed in the
 
 ### Exercises
 
-- [Exercise 1](./Week%203/Exercises/Exercise%201/)
+- [Exercise 1](./Week%203/Exercises/Exercise%201/) - Function calling
+  - [Statement](./Week%203/Exercises/Exercise%201/w3-ex1.pdf)
+  - [Solution](./Week%203/Exercises/Exercise%201/Week%203%20-%20Exercise%201.pdf)
+  - [Function calling demo](./Week%203/Exercises/Exercise%201/01-function-calling/)
 
