@@ -40,6 +40,8 @@ This repo contains materials and exercises from a microcredential coursed in the
 
 - [Lecture 1 Notes](./Week%203/Lectures/Lecture%201%20-%20Notes.pdf)
 - [Lecture 2 Notes](./Week%203/Lectures/Lecture%202%20-%20Notes.pdf)
+- [Lecture 3 Notes](./Week%203/Lectures/Lecture%203%20-%20Notes.pdf)
+- [Lecture 4 Notes](./Week%203/Lectures/Lecture%204%20-%20Notes.pdf)
 
 ### Exercises
 
@@ -47,4 +49,8 @@ This repo contains materials and exercises from a microcredential coursed in the
   - [Statement](./Week%203/Exercises/Exercise%201/w3-ex1.pdf)
   - [Solution](./Week%203/Exercises/Exercise%201/Week%203%20-%20Exercise%201.pdf)
   - [Function calling demo](./Week%203/Exercises/Exercise%201/01-function-calling/)
+- [Exercise 2](./Week%203/Exercises/Exercise%202/) - The Token Bill
+  - [Statement](./Week%203/Exercises/Exercise%202/w3-ex2.pdf)
+  - [Report](./Week%203/Exercises/Exercise%202/Week%203%20-%20Exercise%202.pdf)
+  - [Code](./Week%203/Exercises/Exercise%202/token-bill/)
 

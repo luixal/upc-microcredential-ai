@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "litellm": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LiteLLM",
+      "options": {
+        "baseURL": "http://localhost:4000/v1",
+        "apiKey": "replace-with-your-litellm-key"
+      },
+      "models": {
+        "gpt-4.1-mini": { "name": "GPT-4.1 mini (OpenRouter)" }
+      }
+    }
+  },
+  "model": "litellm/gpt-4.1-mini",
+    "mcp": {
+    "playwright": {
+        "type": "remote",
+        "url": "http://localhost:7777/mcp",
+        "enabled": true
+    }
+}
+}

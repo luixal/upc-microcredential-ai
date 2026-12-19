@@ -1,0 +1,29 @@
+model_list:
+  # Cloud models
+  # - model_name: gpt-4o
+  #   litellm_params:
+  #     model: openai/gpt-4o
+  #     api_key: os.environ/OPENAI_API_KEY
+
+  # - model_name: claude-sonnet
+  #   litellm_params:
+  #     model: anthropic/claude-sonnet-4-20250514   # check the current model name
+  #     api_key: os.environ/ANTHROPIC_API_KEY
+
+  # Local model via Ollama
+  - model_name: llama-local
+    litellm_params:
+      model: ollama/qwen3:1.7b
+      api_base: http://192.168.10.20:11434
+  - model_name: gpt-4.1-mini            # name clients will use
+    litellm_params:
+      model: openrouter/openai/gpt-4.1-mini
+      api_key: os.environ/OPENROUTER_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+litellm_settings:
+  drop_params: true     # ignore params a provider doesn't support
+  num_retries: 2
+  request_timeout: 120
